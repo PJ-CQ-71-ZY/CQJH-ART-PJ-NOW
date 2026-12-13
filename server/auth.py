@@ -161,7 +161,8 @@ def resolve(token: str):
             "avatar": u.get("avatar", ""), "anon": False}
 
 
-PREFS_KEYS = ("bgAlpha", "cardAlpha", "textAlpha", "fontColor")
+PREFS_KEYS = ("bgAlpha", "cardAlpha", "textAlpha", "fontColor",
+              "glassOn", "glassBlur", "wallBlur")
 
 
 def get_prefs(name: str):
@@ -182,6 +183,14 @@ def set_prefs(name: str, prefs):
                     clean[k] = max(0, min(100, int(float(prefs[k]))))
                 except Exception:
                     pass
+        for k in ("glassBlur", "wallBlur"):
+            if k in prefs:
+                try:
+                    clean[k] = max(0, min(24, int(float(prefs[k]))))
+                except Exception:
+                    pass
+        if "glassOn" in prefs:
+            clean["glassOn"] = bool(prefs.get("glassOn"))
         c = str(prefs.get("fontColor") or "").strip()
         if len(c) == 7 and c[0] == "#" and all(x in "0123456789abcdefABCDEF" for x in c[1:]):
             clean["fontColor"] = c.lower()
