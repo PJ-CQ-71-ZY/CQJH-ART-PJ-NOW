@@ -63,12 +63,6 @@ python bridge.py
 - 公网访问通过 Cloudflare Tunnel 反代到 1211，不要直接把端口暴露到公网
 - 机器令牌在运行时读取 `state/bridge_token.txt`，**不要提交到仓库**
 
-## 版本与更新
-
-- 版本号统一维护在 `VERSION` 与页面里的 `appVer`
-- 只更新页面时，替换 `app/web/cangqiong.html` 与 `server/web/cangqiong.html` 即可
-- 桌面端原地升级：替换已安装目录下的 `_internal/web/cangqiong.html`
-
 ## 不要提交的内容
 
 ```
