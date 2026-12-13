@@ -6,8 +6,6 @@
 
 可直接运行的请移步https://github.com/PJ-CQ-71-ZY/CQJH-ART-PJ
 
-本仓库只存放**源码与资源**，不提交打包产物（`_internal/`、`dist/`、`build/`、`*.exe`、`*.pyd`）。
-发布可执行版本请使用 **GitHub Releases** 上传 zip，不要直接 commit 二进制。
 
 ## 目录
 
