@@ -10,6 +10,7 @@
   --txt:#dbe6ee; --sub:#7f93a3; --accent:#3fd0c9; --accent2:#1f6f78;
   --ok:#3fd0c9; --warn:#e3b341; --err:#e5534b; --radius:10px;
   --bg-alpha:0.15; --card-alpha:0.30; --text-alpha-pct:100%; --user-font-color:#ffffff;
+  --glass-blur:8px; --glass-sat:120%; --wallpaper:none; --wallpaper-blur:0px;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -22,9 +23,15 @@ body::after{
   content:"";position:fixed;inset:0;z-index:-1;
   background:linear-gradient(rgba(8,12,16,var(--bg-alpha)), rgba(8,12,16,calc(var(--bg-alpha) + .10)));
 }
+body.has-custom-bg::before{background-image:var(--wallpaper)!important}
+body.wall-blurred::before{filter:blur(var(--wallpaper-blur))}
+body.no-glass .topbar,body.no-glass #authPane,body.no-glass .token-mask{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.no-glass .topbar{background:rgba(12,17,22,.94)}
+body.no-glass #authPane{background:rgba(6,10,14,.96)}
 a{color:var(--accent)}
 .topbar{display:flex;align-items:center;gap:14px;padding:9px 16px;background:rgba(12,17,22,calc(var(--card-alpha) + .45));
-        border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+        border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat))}
 .brand{font-size:17px;font-weight:700;letter-spacing:.5px}
 .brand small{color:var(--sub);font-weight:400;margin-left:6px;font-size:12px}
 .tabs{display:flex;gap:6px;margin-left:14px}
@@ -174,7 +181,7 @@ body.app-hidden .topbar{opacity:.25}
 
 /* ================= 账号 / 调用日志 / 人员名单 ================= */
 #authPane{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
-          background:rgba(6,10,14,.82);backdrop-filter:blur(6px)}
+          background:rgba(6,10,14,.82);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur))}
 .auth-card{width:360px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;
            max-height:calc(100vh - 40px);overflow:auto}
 .auth-card h2{margin:0 0 14px;font-size:18px}
@@ -581,9 +588,25 @@ function permRank(p){ return window.PERM_RANK_JS[p] || 0; }
       </div>
     </div>
   </div>
+
+  <div class="row"><label>毛玻璃</label>
+    <input id="glassRange" type="range" min="0" max="24" step="1" value="8">
+    <input id="glassNum" type="number" min="0" max="24" step="1" value="8" style="width:74px">
+    <span style="color:var(--sub)">px</span>
+    <label style="width:auto;margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:12px;cursor:pointer">
+      <input id="glassToggle" type="checkbox" checked style="width:auto;margin:0;accent-color:var(--accent)">开启
+    </label>
+  </div>
+  <div class="row"><label>壁纸模糊</label>
+    <input id="wallRange" type="range" min="0" max="24" step="1" value="0">
+    <input id="wallNum" type="number" min="0" max="24" step="1" value="0" style="width:74px">
+    <span style="color:var(--sub)">px</span>
+  </div>
+  <div class="hint" style="color:var(--sub);font-size:12px">毛玻璃调到 0px 或取消勾选即为关闭；壁纸模糊作用于底层背景</div>
+
   <div class="row appearance-actions"><label></label>
     <button class="btn" id="saveAppearance">保存</button>
-    <button class="btn ghost" id="resetAlpha">恢复默认（背景 15% / 卡片 30% / 文字 100% / 颜色 白色）</button>
+    <button class="btn ghost" id="resetAlpha">恢复默认（背景 15% / 卡片 30% / 文字 100% / 白色 / 毛玻璃 8px）</button>
   </div>
   <div class="hint" style="color:var(--sub);font-size:12px">0% = 最透明，100% = 最实</div>
 
@@ -598,9 +621,11 @@ function permRank(p){ return window.PERM_RANK_JS[p] || 0; }
     <button class="btn ghost" id="pickCover">选择图片</button>
     <span id="coverName" style="color:var(--sub);font-size:12px">当前：默认麦田</span>
   </div>
-  <div class="row" id="rowBg"><label>底层背景</label>
+  <div class="row" id="rowBg"><label>壁纸</label>
     <button class="btn ghost" id="pickBg">选择图片</button>
-    <span id="bgName" style="color:var(--sub);font-size:12px">当前：默认miku</span>
+    <button class="btn ghost" id="clearBg">恢复默认</button>
+    <span id="bgName" style="color:var(--sub);font-size:12px">当前：默认壁纸</span>
+    <input id="bgFile" type="file" accept="image/*" style="display:none">
   </div>
 
   <h3 style="margin-top:18px">个人资料</h3>
@@ -1143,6 +1168,78 @@ function showImage(file, force){
   $('gallery').prepend(th);
 }
 
+// ---------- 毛玻璃 / 壁纸 ----------
+function applyGlass(on, blur){
+  on = !!on;
+  blur = Math.max(0, Math.min(24, Number(blur) || 0));
+  const gR = document.getElementById('glassRange'), gN = document.getElementById('glassNum');
+  const gT = document.getElementById('glassToggle');
+  if (gR) gR.value = blur;
+  if (gN) gN.value = blur;
+  if (gT) gT.checked = on;
+  const root = document.documentElement;
+  root.style.setProperty('--glass-blur', blur + 'px');
+  root.style.setProperty('--glass-sat', on ? '120%' : '100%');
+  document.body.classList.toggle('no-glass', !on || blur === 0);
+  try{
+    localStorage.setItem('glassOn', on ? '1' : '0');
+    localStorage.setItem('glassBlur', String(blur));
+  }catch(e){}
+}
+function applyWallBlur(v){
+  v = Math.max(0, Math.min(24, Number(v) || 0));
+  const wR = document.getElementById('wallRange'), wN = document.getElementById('wallNum');
+  if (wR) wR.value = v;
+  if (wN) wN.value = v;
+  document.documentElement.style.setProperty('--wallpaper-blur', v + 'px');
+  document.body.classList.toggle('wall-blurred', v > 0);
+  try{ localStorage.setItem('wallBlur', String(v)); }catch(e){}
+}
+function applyWallpaper(url, persist){
+  const b = document.body, n = document.getElementById('bgName');
+  if (url){
+    document.documentElement.style.setProperty('--wallpaper', 'url("' + url + '")');
+    b.classList.add('has-custom-bg');
+    if (n) n.textContent = '当前：自定义';
+    try{
+      if (persist) localStorage.setItem('cq_wallpaper', url);
+      else localStorage.removeItem('cq_wallpaper');
+    }catch(e){}
+  } else {
+    document.documentElement.style.removeProperty('--wallpaper');
+    b.classList.remove('has-custom-bg');
+    if (n) n.textContent = '当前：默认壁纸';
+    try{ localStorage.removeItem('cq_wallpaper'); }catch(e){}
+  }
+}
+function restoreWallpaper(){
+  let url = '';
+  try{ url = localStorage.getItem('cq_wallpaper') || ''; }catch(e){}
+  if (url) applyWallpaper(url, false);
+}
+function shrinkImage(file, cb){
+  const fr = new FileReader();
+  fr.onload = function(){
+    const img = new Image();
+    img.onload = function(){
+      const MAX = 1600;
+      let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const sc = Math.min(1, MAX / Math.max(w, h));
+      w = Math.max(1, Math.round(w * sc)); h = Math.max(1, Math.round(h * sc));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      let out = '';
+      try{ out = cv.toDataURL('image/jpeg', 0.85); }catch(e){ out = ''; }
+      cb(out || String(fr.result || ''));
+    };
+    img.onerror = function(){ cb(String(fr.result || '')); };
+    img.src = String(fr.result || '');
+  };
+  fr.onerror = function(){ cb(''); };
+  fr.readAsDataURL(file);
+}
+
 // ---------- 透明度 ----------
 function applyAlpha(v){
   v = Math.max(0, Math.min(100, Number(v)||0));
@@ -1320,6 +1417,7 @@ function initFontPicker(){
 }
 function resetAppearance(){
   applyAlpha(15); applyCard(30); applyText(100);
+  applyGlass(true, 8); applyWallBlur(0);
   setFontColor(FONT_DEFAULT, true);
   drawFontPicker();
 }
@@ -1329,7 +1427,10 @@ function collectAppearance(){
     bgAlpha: bg ? Number(bg.value) : 15,
     cardAlpha: card ? Number(card.value) : 30,
     textAlpha: text ? Number(text.value) : 100,
-    fontColor: FONT_COLOR || '#ffffff'
+    fontColor: FONT_COLOR || '#ffffff',
+    glassOn: !!(document.getElementById('glassToggle') || {checked:true}).checked,
+    glassBlur: Number((document.getElementById('glassNum') || {value:8}).value) || 0,
+    wallBlur: Number((document.getElementById('wallNum') || {value:0}).value) || 0
   };
 }
 function applyAppearance(p){
@@ -1338,6 +1439,12 @@ function applyAppearance(p){
   if (p.cardAlpha !== undefined) applyCard(p.cardAlpha);
   if (p.textAlpha !== undefined) applyText(p.textAlpha);
   if (p.fontColor && hexToRgb(p.fontColor)) setFontColor(p.fontColor, true);
+  if (p.glassOn !== undefined || p.glassBlur !== undefined){
+    const on = p.glassOn !== undefined ? !!p.glassOn : (localStorage.getItem('glassOn') !== '0');
+    const bl = p.glassBlur !== undefined ? p.glassBlur : Number(localStorage.getItem('glassBlur') || 8);
+    applyGlass(on, bl);
+  }
+  if (p.wallBlur !== undefined) applyWallBlur(p.wallBlur);
   drawFontPicker();
 }
 async function loadAccountPrefs(){
@@ -1358,6 +1465,9 @@ async function saveAppearance(){
     localStorage.setItem('cardAlpha', String(p.cardAlpha));
     localStorage.setItem('textAlpha', String(p.textAlpha));
     localStorage.setItem('fontColor', String(p.fontColor));
+    localStorage.setItem('glassOn', p.glassOn ? '1' : '0');
+    localStorage.setItem('glassBlur', String(p.glassBlur));
+    localStorage.setItem('wallBlur', String(p.wallBlur));
   }catch(e){}
   const btn = $('saveAppearance');
   if (!AUTH || !AUTH.name){
@@ -1386,6 +1496,9 @@ async function boot(){
   applyAlpha(localStorage.getItem('bgAlpha') ?? 15);
   applyCard(localStorage.getItem('cardAlpha') ?? 30);
   applyText(localStorage.getItem('textAlpha') ?? 100);
+  applyGlass(localStorage.getItem('glassOn') !== '0', Number(localStorage.getItem('glassBlur') || 8));
+  applyWallBlur(Number(localStorage.getItem('wallBlur') || 0));
+  restoreWallpaper();
   initFontPicker();
   $('alphaRange').oninput = ()=>applyAlpha($('alphaRange').value);
   $('alphaNum').oninput  = ()=>applyAlpha($('alphaNum').value);
@@ -1395,6 +1508,13 @@ async function boot(){
   $('textNum').oninput   = ()=>applyText($('textNum').value);
   $('resetAlpha').onclick = resetAppearance;
   $('saveAppearance').onclick = saveAppearance;
+  const gR = $('glassRange'), gN = $('glassNum'), gT = $('glassToggle');
+  if (gR) gR.oninput = ()=>applyGlass(gT ? gT.checked : true, gR.value);
+  if (gN) gN.oninput = ()=>applyGlass(gT ? gT.checked : true, gN.value);
+  if (gT) gT.onchange = ()=>applyGlass(gT.checked, (gN && gN.value) || 8);
+  const wR = $('wallRange'), wN = $('wallNum');
+  if (wR) wR.oninput = ()=>applyWallBlur(wR.value);
+  if (wN) wN.oninput = ()=>applyWallBlur(wN.value);
   $('copyContact').onclick = async ()=>{
     const t = 'TouchFish：zhouye  QQ:3589697324';
     try{ await navigator.clipboard.writeText(t); logLine('已复制联系方式','ok'); }catch(e){ logLine(t,'ok'); }
@@ -2019,7 +2139,7 @@ function applyAuthUI(){
   const mv = document.getElementById('minVerBtn');
   if (mv) mv.style.display = r >= 6 ? '' : 'none';
   const canNative = r >= 5;
-  ['customHead','rowTitle','rowCover','rowBg'].forEach(function(id){
+  ['customHead','rowTitle','rowCover'].forEach(function(id){
     const el = document.getElementById(id);
     if (el) el.style.display = canNative ? '' : 'none';
   });
@@ -2455,20 +2575,40 @@ async function initCustom(){
     }catch(e){ logLine('选择失败：' + e.message, 'err'); }
   };
 
+  const bgFile = document.getElementById('bgFile');
+  if (bgFile){
+    bgFile.onchange = ()=>{
+      const f = (bgFile.files || [])[0];
+      if (!f) return;
+      shrinkImage(f, (url)=>{
+        if (!url){ logLine('壁纸读取失败', 'err'); return; }
+        applyWallpaper(url, true);
+        logLine('壁纸已更换（本机保存）', 'ok');
+      });
+      bgFile.value = '';
+    };
+  }
   document.getElementById('pickBg').onclick = async ()=>{
-    if (!hasNative()){ alert('仅桌面版支持选择图片'); return; }
+    if (hasNative() && window.pywebview.api.pick_bg){
+      try{
+        const r = await window.pywebview.api.pick_bg();
+        if (r && r.ok){
+          applyWallpaper(r.data, false);
+          logLine('壁纸已更换（重启后保留）', 'ok');
+        } else if (r && r.error) { logLine('选择取消/失败：' + r.error, 'warn'); }
+      }catch(e){ logLine('选择失败：' + e.message, 'err'); }
+      return;
+    }
+    if (bgFile){ bgFile.click(); }
+    else { alert('当前环境不支持选择图片'); }
+  };
+  const clearBtn = document.getElementById('clearBg');
+  if (clearBtn) clearBtn.onclick = async ()=>{
     try{
-      const r = await window.pywebview.api.pick_bg();
-      if (r && r.ok){
-        document.body.style.setProperty('--custom-bg', 'url(' + r.data + ')');
-        document.body.classList.add('has-custom-bg');
-        const st = document.createElement('style');
-        st.textContent = 'body::before{background-image:url("' + r.data + '") !important}';
-        document.head.appendChild(st);
-        document.getElementById('bgName').textContent = '已自定义';
-        logLine('背景图已更新（重启后保留）', 'ok');
-      } else if (r && r.error) { logLine('选择取消/失败：' + r.error, 'warn'); }
-    }catch(e){ logLine('选择失败：' + e.message, 'err'); }
+      if (hasNative() && window.pywebview.api.clear_bg) await window.pywebview.api.clear_bg();
+    }catch(e){}
+    applyWallpaper('', false);
+    logLine('已恢复默认壁纸', 'ok');
   };
 }
 

@@ -139,6 +139,19 @@ class Api:
     def pick_bg(self):
         return self._save_pick("bg", "bg.jpg")
 
+    def clear_bg(self):
+        """恢复默认壁纸：删除自定义背景并清掉设置"""
+        try:
+            cfg = load_settings()
+            cfg.pop("bg", None)
+            save_settings(cfg)
+            p = os.path.join(ASSETS_DIR, "bg.jpg")
+            if os.path.exists(p):
+                os.remove(p)
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:120]}
+
     def set_title(self, text):
         cfg = load_settings()
         cfg["title"] = str(text or "").strip()[:30] or "苍穹小站·绘忆"
