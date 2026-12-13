@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>龙江 BOT</title>
+<style>
+  :root{
+    --bg:#f6f2fb; --card:#fff; --line:#e7e0f2; --pri:#6b4fa8; --pri2:#ede7fb;
+    --txt:#241f2e; --sub:#7b7390; --err:#b3261e; --ok:#2e7d32;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{position:sticky;top:0;z-index:9;background:var(--bg);padding:12px 14px 8px;
+         display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0;flex:1}
+  .badge{font-size:12px;color:var(--sub);white-space:nowrap}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbb;margin-right:4px}
+  .dot.on{background:var(--ok)} .dot.off{background:var(--err)}
+  main{padding:12px}
+  .notice{background:#fdecea;color:var(--err);border:1px solid #f5c2c0;border-radius:12px;
+          padding:12px;font-size:13px;margin-bottom:10px}
+  input[type=text],input[type=search]{
+    width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;
+    background:var(--card);font-size:15px;color:var(--txt);outline:none}
+  .search-wrap{padding:12px 12px 0}
+  .sep{display:flex;align-items:center;gap:10px;color:var(--sub);font-size:12px;margin:14px 0 8px}
+  .sep:before,.sep:after{content:"";height:1px;background:var(--line);flex:1}
+  .case{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;overflow:hidden}
+  .case-h{display:flex;gap:10px;align-items:flex-start;padding:12px}
+  .num{width:28px;height:28px;border-radius:50%;background:var(--pri2);color:var(--pri);
+       display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;flex:none}
+  .case-t{flex:1;min-width:0}
+  .case-t b{display:block;font-size:15px}
+  .case-t span{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+  .chip{background:var(--pri2);color:var(--pri);border:1px solid #d9cdf3;border-radius:999px;
+        padding:8px 11px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .btn{background:var(--pri);color:#fff;border:0;border-radius:12px;padding:11px 16px;font-size:15px}
+  #chatWrap{display:flex;flex-direction:column;height:calc(100dvh - 52px)}
+  .msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .m{max-width:84%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:14px}
+  .m.bot{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+  .m.me{background:var(--pri);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+  .m img{display:block;max-width:100%;border-radius:10px}
+  .progress{align-self:flex-start;color:var(--sub);font-size:12px;padding:2px 4px;max-width:100%;
+            overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .inputbar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--bg);
+            padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);padding:0 14px 8px}
+  .switch input{width:38px;height:20px;margin-left:auto}
+  .back{border:0;background:transparent;color:var(--pri);font-size:15px;padding:4px 0}
+  .qbar{font-size:11px;color:var(--sub);padding:0 14px 6px}
+  .chathead{display:flex;align-items:center;gap:8px;padding:10px 14px 4px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">龙江 BOT</h1>
+  <span class="badge" id="status"><span class="dot"></span>检测中</span>
+</header>
+<main id="app"></main>
+<script>
+const TOKEN = "__TOKEN__";
+const NOTICE = "很抱歉，舟叶暂时无法做到全天候开启龙江，请联系舟叶开启 QQ:3589697324";
+const IMGQ = "?token=" + encodeURIComponent(TOKEN);
+
+const S = {
+  manifest:null, q:'', pick:null, chat:false,
+  msgs:[], since:Date.now()/1000, llm:true, pending:0,
+  queue:{policy:1, items:[]}, online:false
+};
+const app = document.getElementById('app');
+const statusEl = document.getElementById('status');
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function apiGet(p){
+  const r = await fetch(p,{headers:{'X-Bot-Token':TOKEN},cache:'no-store'});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function apiPost(p,body){
+  const r = await fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Token':TOKEN},
+                           body:JSON.stringify(body||{})});
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function setStatus(){
+  const q = S.queue.items ? S.queue.items.length : 0;
+  const extra = q>0 ? ' · 队列 '+q : (S.pending>0?' · 生成中':'');
+  statusEl.innerHTML = '<span class="dot '+(S.online?'on':'off')+'"></span>'+(S.online?'在线':'离线')+extra;
+}
+
+/* ============ 列表页：输入框只建一次，只重绘 #caselist ============ */
+function boot(){
+  apiGet('/health').then(()=>{ S.online=true; })
+    .catch(()=>{ S.online=false; })
+    .finally(()=>{
+      setStatus();
+      if(!S.online){ renderOffline(); return; }
+      Promise.all([apiGet('/manifest'), apiGet('/ui')]).then(([mf,ui])=>{
+        S.manifest = mf;
+        if(ui && typeof ui.llm_translate==='boolean') S.llm = ui.llm_translate;
+        renderListShell();
+        renderCases();
+      }).catch(()=>renderOffline());
+    });
+}
+
+function renderOffline(){
+  app.innerHTML = '<div class="notice">'+esc(NOTICE)+'</div>'+
+    '<button class="btn" onclick="boot()">重试</button>';
+}
+
+function renderListShell(){
+  app.innerHTML =
+    '<div class="search-wrap"><input id="q" class="search" type="search" placeholder="搜索插件 / 类别" value="'+esc(S.q)+'"></div>'+
+    '<div id="caselist" style="padding:0 12px 12px"></div>';
+  const q = document.getElementById('q');
+  q.addEventListener('input', (e)=>{ S.q = e.target.value; renderCases(); });
+}
+
+function renderCases(){
+  const box = document.getElementById('caselist');
+  if(!box) return;
+  const q=(S.q||'').trim().toLowerCase();
+  const cases=((S.manifest&&S.manifest.plugins)||[])
+    .flatMap(p=>(p.cases||[]).map(c=>({...c,plugin:p.label||p.name})));
+  const shown=cases.filter(c=>!q||(c.name||'').toLowerCase().includes(q)||(c.intro||'').toLowerCase().includes(q));
+  let html='', last='';
+  for(const c of shown){
+    if(c.plugin!==last){ html+='<div class="sep">'+esc(c.plugin)+'</div>'; last=c.plugin; }
+    const open=S.pick===c.display;
+    html+='<div class="case"><div class="case-h" onclick="pickCase('+c.display+')">'+
+      '<div class="num">'+c.display+'</div>'+
+      '<div class="case-t"><b>'+esc(c.name)+'</b><span>'+esc(c.intro||'')+'</span></div>'+
+      '<div style="color:#a99">'+(open?'▾':'▸')+'</div></div>';
+    if(open){
+      html+='<div class="chips">';
+      (c.models||[]).forEach((m,i)=>{
+        const nm=String(m).split(' [')[0];
+        html+='<div class="chip" onclick="pickModel('+c.display+','+(i+1)+',this.dataset.n)" data-n="'+esc(nm)+'">[NO.'+(i+1)+'] '+esc(nm)+'</div>';
+      });
+      if(!(c.models||[]).length) html+='<div class="chip">该类别暂无模型</div>';
+      html+='</div>';
+    }
+    html+='</div>';
+  }
+  box.innerHTML = html;
+}
+async function pickCase(d){
+  S.pick = S.pick===d?null:d; renderCases();
+  try{ await apiPost('/select_case',{case:d}); }catch(e){}
+}
+async function pickModel(display,index,name){
+  try{ await apiPost('/select_case',{case:display}); }catch(e){}
+  try{ await apiPost('/select_model',{case:display,index:index,model:name}); }catch(e){}
+  enterChat();
+}
+
+/* ============ 私信页：DOM 只建一次，追加气泡 ============ */
+function enterChat(){
+  S.chat=true; S.msgs=[{role:'bot',text:'已连接龙江 BOT 服务'}]; S.progress='';
+  renderChatShell();
+  appendBubble(S.msgs[0]);
+  apiPost('/help',{}).catch(()=>{});
+}
+
+function renderChatShell(){
+  app.innerHTML =
+   '<div id="chatWrap">'+
+     '<div class="chathead"><button class="back" onclick="leaveChat()">‹ 返回</button><b style="flex:1">龙江</b></div>'+
+     '<div class="switch">LLM二次转译，关闭后输入中文将会随机出图'+
+       '<input id="llmSw" type="checkbox" '+(S.llm?'checked':'')+' style="margin-left:auto"></div>'+
+     '<div class="qbar" id="qbar"></div>'+
+     '<div class="msgs" id="msgs"></div>'+
+     '<div class="inputbar">'+
+       '<input type="text" id="inp" placeholder="输入提示词…" autocomplete="off" autocapitalize="off">'+
+       '<button class="btn" id="sendBtn" onclick="send()">发送</button>'+
+     '</div>'+
+   '</div>';
+  document.getElementById('llmSw').addEventListener('change', e=>toggleLLM(e.target.checked));
+  const inp = document.getElementById('inp');
+  inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); send(); } });
+  updateQbar();
+  inp.focus();
+}
+
+function leaveChat(){ S.chat=false; S.pick=null; boot(); }
+
+function bubbleHTML(m){
+  if(m.image) return '<div class="m bot"><img src="'+esc(m.image)+IMGQ+'" loading="lazy" onerror="this.parentNode.textContent=\'（图片加载失败）\'"></div>';
+  return '<div class="m '+(m.role==='me'?'me':'bot')+'">'+esc(m.text)+'</div>';
+}
+function appendBubble(m){
+  const box = document.getElementById('msgs');
+  if(!box) return;
+  const d = document.createElement('div');
+  d.innerHTML = bubbleHTML(m);
+  box.appendChild(d.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function setProgress(txt){
+  const box = document.getElementById('msgs');
+  if(!box) return;
+  let p = document.getElementById('progLine');
+  const text = txt || (S.pending>0 ? '生成中…' : '');
+  if(!text){ if(p) p.remove(); return; }
+  if(!p){
+    p = document.createElement('div');
+    p.id='progLine'; p.className='progress';
+    box.appendChild(p);
+  }
+  p.textContent = text;
+  box.scrollTop = box.scrollHeight;
+}
+function updateQbar(){
+  const q = document.getElementById('qbar');
+  if(!q) return;
+  q.textContent = S.online
+    ? ('服务在线' + (S.queue.items.length ? (' · 前面还有 '+S.queue.items.length+' 个任务') : ''))
+    : '离线';
+}
+
+async function toggleLLM(v){ S.llm=v; try{ await apiPost('/llm',{enabled:v}); }catch(e){} }
+
+async function send(){
+  const inp = document.getElementById('inp');
+  if(!inp) return;
+  const text = (inp.value||'').trim();
+  if(!text) return;
+  inp.value='';
+  const msg = {role:'me', text};
+  S.msgs.push(msg); appendBubble(msg);
+  S.pending++; setProgress('');
+  try{ await apiPost('/gen',{text}); }
+  catch(e){ S.pending--; const m={role:'bot',text:NOTICE}; S.msgs.push(m); appendBubble(m); }
+  inp.focus();
+}
+
+/* ============ 轮询：只追加/更新，不重建 DOM ============ */
+async function pollOut(){
+  try{
+    const r = await apiGet('/out?since='+S.since);
+    if(!S.online){ S.online=true; setStatus(); }
+    if(r.since) S.since = r.since;
+    for(const it of (r.items||[])){
+      if(it.kind==='gen_progress'){ S.progress=it.text||''; setProgress(S.progress); }
+      else if(it.kind==='gen_done'){
+        S.progress=''; if(S.pending>0) S.pending--;
+        if(it.text){ const m={role:'bot',text:it.text}; S.msgs.push(m); if(S.chat) appendBubble(m); }
+        for(const f of (it.images||[])){ const m={role:'bot',image:'/image/'+f}; S.msgs.push(m); if(S.chat) appendBubble(m); }
+        setProgress('');
+      } else if(it.kind==='gen_error'){
+        S.progress=''; if(S.pending>0) S.pending--;
+        const m={role:'bot',text:'⚠️ '+(it.text||'生成失败')}; S.msgs.push(m); if(S.chat) appendBubble(m);
+        setProgress('');
+      } else if(it.kind==='help'){
+        if(it.text){ const m={role:'bot',text:it.text}; S.msgs.push(m); if(S.chat) appendBubble(m); }
+      }
+    }
+    setStatus();
+  }catch(e){ S.online=false; setStatus(); }
+}
+async function pollQueue(){
+  try{
+    const r = await apiGet('/queue');
+    S.queue={policy:r.policy||1, items:r.items||[]};
+    if(!S.online){ S.online=true; }
+    setStatus(); updateQbar();
+  }catch(e){}
+}
+
+boot();
+setInterval(pollOut, 1500);
+setInterval(pollQueue, 3000);
+</script>
+</body>
+</html>
