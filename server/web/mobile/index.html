@@ -597,7 +597,7 @@ body.mobile .settings .row.appearance-actions #resetAlpha{white-space:normal;tex
     <div class="tab" id="tabUsers" style="display:none" data-tab="users">人员名单</div>
   </div>
   <div class="spacer"></div>
-  <span class="appver" id="appVer">V5.0.8</span>
+  <span class="appver" id="appVer">V5.0.9</span>
   <div class="userchip" id="userChip"></div>
   <button class="btn ghost" id="logoutBtn" style="padding:4px 10px;font-size:12px;margin-right:8px">退登</button>
   <div class="hint" style="margin-left:12px"><span id="dot" class="dot"></span><span id="conn">连接中…</span></div>
@@ -971,7 +971,7 @@ try{ TOKEN = localStorage.getItem('cq_bridge_token') || ''; }catch(e){ TOKEN = '
 const NOTICE = "很抱歉，舟叶暂时无法做到全天候开启龙江，请联系舟叶开启 QQ:3589697324";
 const MOBILE_APP = location.pathname.startsWith('/m');
 let BASE = MOBILE_APP ? location.origin : REMOTE_BASE;
-const APP_VER = 'V5.0.8';
+const APP_VER = 'V5.0.9';
 
 async function pickBackend(){
   if (MOBILE_APP){ BASE = location.origin; return "mobile"; }
