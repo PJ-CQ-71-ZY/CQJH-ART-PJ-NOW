@@ -408,6 +408,170 @@ body.mobile .settings .row.appearance-actions #resetAlpha{white-space:normal;tex
 .chat-inputrow input{flex:1;min-width:0;font-size:13px;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(26,34,42,.75);color:var(--txt)}
 @media(max-width:1100px){.plaza-layout{display:block}.chat-panel{width:auto;flex:auto;height:460px;margin-top:12px}}
 </style>
+<style id="landscapeCSS">/* ================= 手机横屏适配 ================= */
+/* 仅在「横屏 且 视口高度<=600px」时生效：竖屏与桌面端不会命中，渲染保持原样。 */
+@media (orientation:landscape) and (max-height:600px){
+
+  /* ---------- 外壳：整屏不分页，顶栏之外的可视区交给 #viewWrap ---------- */
+  body.mobile{display:flex;flex-direction:column;height:100vh;height:100dvh;
+    overflow:hidden;padding-bottom:0}
+  body.mobile .topbar{flex:0 0 auto;flex-wrap:nowrap;gap:6px;padding:3px 8px;
+    padding-top:calc(3px + env(safe-area-inset-top));
+    padding-left:calc(8px + env(safe-area-inset-left));
+    padding-right:calc(8px + env(safe-area-inset-right))}
+  body.mobile #viewWrap{flex:1 1 auto;min-height:0;overflow:hidden;
+    display:flex;flex-direction:column}
+
+  /* ---------- 顶栏：压成单行，tabs 放不下时自身横向滚动 ---------- */
+  body.mobile .brand{font-size:12px;letter-spacing:0;flex:0 1 auto;max-width:24vw;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  body.mobile .tabs{order:0;flex:1 1 auto;min-width:0;margin-left:4px;gap:3px;
+    overflow-x:auto;overflow-y:hidden;padding-bottom:0;-webkit-overflow-scrolling:touch}
+  body.mobile .tabs::-webkit-scrollbar{display:none}
+  body.mobile .tab{font-size:11px;padding:3px 7px;border-radius:6px}
+  body.mobile .appver{font-size:10px;opacity:.8}
+  body.mobile .userchip{font-size:10px;max-width:16vw}
+  body.mobile #logoutBtn{padding:2px 6px!important;font-size:10px!important}
+  body.mobile .topbar .hint{font-size:10px;max-width:20vw;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+
+  /* ---------- 主工作台：左侧竖向选择轨 + 右侧内容 ---------- */
+  body.mobile #mainLayout{flex:1 1 auto;min-height:0;height:auto;
+    grid-template-columns:148px minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    gap:6px;padding:5px;
+    padding-left:calc(5px + env(safe-area-inset-left));
+    padding-right:calc(5px + env(safe-area-inset-right))}
+  body.mobile .rail{height:auto;min-height:0;margin-bottom:0;border-radius:10px}
+  body.mobile .rail-panel{padding:5px;gap:4px}
+  body.mobile .rail-title{font-size:9px;padding:0 1px 2px;letter-spacing:.3px}
+  body.mobile .rail-scroll{gap:4px}
+  body.mobile .rail-btn{height:36px;padding:0 6px;gap:6px;border-radius:7px}
+  body.mobile .rail-btn.model{height:32px}
+  body.mobile .rail-btn .no{width:18px;height:18px;font-size:10px}
+  body.mobile .rail-btn .t b{font-size:11px}
+  body.mobile .rail-btn .t span{font-size:9px;line-height:1.25}
+  body.mobile .rail-foot{gap:4px;margin-top:0}
+  body.mobile .rail-foot .btn{padding:6px 4px;font-size:11px}
+  body.mobile .log-head{padding:5px 6px;font-size:10px}
+  body.mobile .log-body{padding:5px 6px;font-size:10px}
+  body.mobile .log-foot{padding:5px 6px;gap:5px}
+  body.mobile .log-foot .btn{padding:6px 4px;font-size:11px}
+
+  body.mobile .right{gap:6px;min-height:0;overflow-y:auto;overflow-x:hidden;padding-right:2px}
+  body.mobile .right>*{flex:0 0 auto}
+  body.mobile .panel{padding:7px 8px;border-radius:8px}
+  body.mobile .panel h3{font-size:10px;margin:0 0 4px;letter-spacing:.3px}
+  body.mobile textarea{font-size:13px;min-height:42px;padding:6px 8px;border-radius:7px}
+  body.mobile #pos{min-height:50px}
+  body.mobile #neg{min-height:36px}
+
+  /* ---------- 控制区：一行四格 ---------- */
+  body.mobile .controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:7px 8px;
+    border-radius:8px}
+  body.mobile .cell{gap:3px}
+  body.mobile .cell>.lab{font-size:9px}
+  body.mobile .cell input[type=number],body.mobile .cell input[type=text]{font-size:13px;padding:5px 6px;border-radius:6px}
+  body.mobile .seed-row .btn{padding:4px 6px}
+  body.mobile .llm-row{height:auto;min-height:26px;font-size:10px;gap:5px}
+  body.mobile .cell.action .btn{height:28px;font-size:11px;border-radius:7px}
+
+  /* ---------- 预览：固定比例高度，随右侧内容一起滚动 ---------- */
+  body.mobile .preview{flex:0 0 auto;min-height:0}
+  body.mobile .preview-head{padding:4px 8px;font-size:11px}
+  body.mobile .stage{flex:0 0 auto;min-height:0;height:34vh;max-height:280px;padding:5px;overflow:auto}
+  body.mobile .stage img{max-height:100%}
+  body.mobile .stage .placeholder{font-size:12px;line-height:1.7;padding:8px}
+  body.mobile .gallery{padding:5px 8px;gap:6px}
+  body.mobile .gallery img{height:38px}
+  body.mobile .dropzone{padding:12px 10px;font-size:12px}
+  body.mobile .dz-hint{font-size:11px}
+  body.mobile .i2i-preview{margin-top:6px;gap:8px}
+  body.mobile .i2i-preview img{max-height:96px}
+  body.mobile .i2i-meta{font-size:11px;gap:5px}
+
+  /* ---------- 调用日志 / 人员名单：整页滚动，表格横向滚动 ---------- */
+  body.mobile .page{flex:1 1 auto;min-height:0;padding:5px 6px;height:auto;overflow:auto}
+  body.mobile .page h2{font-size:13px;gap:6px;margin-bottom:6px}
+  body.mobile .page .panel{padding:6px;overflow-x:auto}
+  body.mobile .tbl{min-width:560px;font-size:10px}
+  body.mobile .tbl th,body.mobile .tbl td{padding:3px 5px}
+  body.mobile .tbl th{font-size:9px}
+  body.mobile .act{gap:4px}
+  body.mobile .act .btn{padding:2px 6px;font-size:10px}
+  body.mobile .badge{font-size:9px;padding:0 6px}
+  body.mobile .tbl select{font-size:10px;padding:2px 4px}
+
+  /* ---------- 设置页：限高滚动 + 紧凑行 ---------- */
+  body.mobile .settings{flex:1 1 auto;min-height:0;margin:5px 6px;max-height:none;
+    padding:8px 10px;border-radius:8px;overflow-y:auto;overflow-x:hidden}
+  body.mobile .settings>.panel,body.mobile .settings>*{flex:0 0 auto}
+  body.mobile .settings h3{font-size:11px;margin:0 0 6px}
+  body.mobile .settings .row{gap:5px;margin-bottom:6px}
+  body.mobile .settings .row label{width:64px;font-size:10px}
+  body.mobile .settings .row input[type=text]{font-size:13px;flex:1 1 140px;padding:5px 7px}
+  body.mobile .settings .row input[type=number]{font-size:13px;padding:5px 6px}
+  body.mobile .settings .row.appearance-actions #saveAppearance{padding:7px 12px;font-size:12px}
+  body.mobile .settings .row.appearance-actions #resetAlpha{font-size:10px;padding:7px 10px}
+  body.mobile .settings>.hint,body.mobile .settings .hint{font-size:10px}
+  body.mobile .fontpick-bar{height:88px}
+  body.mobile .fontpick-meta{font-size:10px;gap:6px}
+  body.mobile .author{padding:8px;gap:8px;margin-top:2px;border-radius:8px}
+  body.mobile .author .av{width:30px;height:30px;font-size:13px;border-radius:8px}
+
+  /* ---------- 视频 / 音乐：左右两栏 ---------- */
+  body.mobile .media-page{flex:1 1 auto;min-height:0;padding:5px 6px;height:auto;overflow:auto}
+  body.mobile .media-grid{grid-template-columns:minmax(0,1fr) 300px;gap:8px;align-items:start}
+  body.mobile .media-panel{padding:8px;border-radius:8px}
+  body.mobile .media-panel h3{font-size:11px;margin-bottom:6px}
+  body.mobile .media-stage{min-height:0;padding:6px;border-radius:8px;
+    height:calc(100vh - 120px);height:calc(100dvh - 120px);max-height:none;overflow:auto}
+  body.mobile .media-controls{grid-template-columns:1fr 1fr;gap:6px}
+  body.mobile .media-field{font-size:10px;gap:3px}
+  body.mobile .media-field input,body.mobile .media-field select,
+  body.mobile .media-field textarea{font-size:13px;padding:5px 7px}
+  body.mobile .media-field textarea{min-height:56px}
+  body.mobile .media-tip{font-size:10px;line-height:1.6}
+  body.mobile .chiprow{gap:4px}
+  body.mobile .chipbtn{font-size:10px;padding:3px 8px}
+
+  /* ---------- 弹窗：一律 92dvh 内滚动，不再超出一屏 ---------- */
+  body.mobile .token-mask{padding:8px}
+  body.mobile .token-box{width:min(480px,100%);padding:14px 16px;max-height:92dvh;overflow:auto}
+  body.mobile .token-box h2{font-size:16px;margin-bottom:8px}
+  body.mobile .token-box p{font-size:11px;line-height:1.6;margin-bottom:10px}
+  body.mobile .token-box input{padding:8px 10px;font-size:14px;margin-bottom:8px}
+  body.mobile .token-box .btn{padding:9px}
+  body.mobile .token-err{font-size:11px}
+  body.mobile .token-tip{font-size:10px}
+
+  body.mobile #authPane{padding:8px;overflow:auto}
+  body.mobile .auth-card{width:min(520px,calc(100vw - 24px));padding:12px 14px;border-radius:12px;
+    max-height:92dvh;overflow:auto}
+  body.mobile .auth-card h2{font-size:15px;margin-bottom:8px}
+  body.mobile .auth-tabs{gap:6px;margin-bottom:8px}
+  body.mobile .auth-tab{padding:5px;font-size:12px;border-radius:6px}
+  body.mobile .auth-card input{font-size:14px;padding:7px 9px;margin-bottom:7px;border-radius:7px}
+  body.mobile .auth-card .btn{padding:8px}
+  body.mobile .auth-history{margin-top:8px;padding-top:6px}
+  body.mobile .auth-history .ah-title{font-size:10px;margin-bottom:4px}
+  body.mobile .auth-history-item{padding:5px 8px;gap:6px;margin-bottom:4px}
+
+  body.mobile .iplimit-mask{padding:8px}
+  body.mobile .iplimit-box{width:min(560px,calc(100vw - 24px))!important;padding:12px;border-radius:10px;
+    max-height:92dvh!important;overflow:auto}
+  body.mobile .iplimit-box h3{font-size:13px;margin-bottom:8px}
+  body.mobile .iplimit-box .row{gap:6px;margin-bottom:6px}
+  body.mobile .iplimit-box input{font-size:13px;padding:6px 8px}
+  body.mobile #imgMask .iplimit-box,body.mobile #detailMask .iplimit-box{max-height:92dvh!important}
+  body.mobile #minVerMask .panel,body.mobile #verBlockMask .panel{max-height:92dvh;overflow:auto}
+
+  /* ---------- 开场页：按横屏比例缩放标题与按钮 ---------- */
+  body.mobile #intro .brandline{gap:10px;padding:0 20px}
+  body.mobile #intro .brandline h1{font-size:26px;letter-spacing:4px}
+  body.mobile #intro .brandline p{font-size:10px;letter-spacing:2px}
+  body.mobile #startBtn{bottom:9%;padding:10px 30px;font-size:14px;letter-spacing:3px}
+}
+</style>
 </head>
 <body class="app-hidden mobile">
 
