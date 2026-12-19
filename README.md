@@ -16,9 +16,6 @@
 - 壁纸存本机 localStorage，桌面端、网页端、安卓端通用；桌面端仍支持原生选图写盘
 - 安卓端横屏适配：仅命中 (orientation:landscape) and (max-height:600px)，竖屏与桌面端渲染不变
 
-### 仓库主人的梗图
-
-![不查就会交的才是好悲子](docs/meme/v5.0.9-bu-cha-jiu-hui-jiao.jpg)
 
 ## 目录
 
@@ -84,3 +81,6 @@ __pycache__/  *.bak-*
 ```
 
 已写入 `.gitignore`。
+
+
+![不查就会交的才是好悲子](docs/meme/v5.0.9-bu-cha-jiu-hui-jiao.jpg)
