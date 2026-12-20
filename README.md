@@ -83,4 +83,4 @@ __pycache__/  *.bak-*
 已写入 `.gitignore`。
 
 
-![不查就会交的才是好悲子](docs/meme/v5.0.9-bu-cha-jiu-hui-jiao.jpg)
+![不查就会交的才是好悲子](docs/meme/v5.0.9egg.jpg)
