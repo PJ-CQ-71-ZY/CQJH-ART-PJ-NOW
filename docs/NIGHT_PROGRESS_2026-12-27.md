@@ -64,7 +64,7 @@
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 11 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 28 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令、真实设置页执行位置下拉切换与徽标联动 | 28 |
-| **合计** | **226** | **11 项全过（2026-12-27 06:42 最后一次全量）** |
+| **合计** | **226** | **11 项全过（2026-12-27 06:45 最后一次全量，解压副本实测）** |
 
 ## 三、怎么复核
 
@@ -81,10 +81,10 @@ python tests/run_all.py --skip-web         # 只跑 Python 侧（构建 + 桥接
 python tests/run_all.py --only web         # 只跑浏览器测试
 ```
 
-## 3.1 可移植性实测（2026-12-27 06:21 最终复验）
+## 3.1 可移植性实测（2026-12-27 06:45 最终复验）
 
-- 用 `python tools/release/source_export.py --out ../_work/portable-check4.zip` 打包（132 文件，约 20.75 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，当时全部 **217 条断言**通过（之后又补了 `/client/gen` 工作流大小上限 2 条、插件 `stop` 命令 3 条与桥接 `/stop` 路由 4 条测试，当前为 **226 条**，见测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 用 `python tools/release/source_export.py --out ../_work/portable-check5.zip` 打包（132 文件，约 20.75 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **226 条断言**通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
 - 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 - 测试的 Playwright/Chromium 探测已去硬编码：按当前用户目录（`~/.dsh/...`、`%LOCALAPPDATA%/ms-playwright` 等）自动推导，`tests/` 下无用户名或机器路径硬编码。
 
@@ -95,11 +95,11 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 - 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
 - `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
 
-## 五、最终复核清单（2026-12-27 06:33）
+## 五、最终复核清单（2026-12-27 06:46）
 
 - [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 查总数、`git log -1` 查最新；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
-- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 226 条断言 / 0 失败 / 0 跳过**（2026-12-27 06:42 全量）
+- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 226 条断言 / 0 失败 / 0 跳过**（2026-12-27 06:45 全量，解压副本实测）
 - [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；06:21 实测时为 217 条，之后新增 `/client/gen` 工作流大小上限 2 条、插件 `stop` 命令 3 条与桥接 `/stop` 路由 4 条测试）
 - [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
 - [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径；敏感信息模式复查 0 命中
