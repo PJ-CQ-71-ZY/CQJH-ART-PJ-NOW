@@ -4570,15 +4570,16 @@ class SDGenerator(Star):
                     self._last_gen.pop("bridge:tf", None)
                 except Exception:
                     pass
-                if not text:
+                _wf = cmd.get("workflow")
+                if not text and not (isinstance(_wf, dict) and _wf):
                     self._bridge_emit({"cmd_id": cid, "ok": False, "error": "empty_text"})
                     return
                 self._client_seq += 1
                 self._client_queue.append({
                     "seq": self._client_seq, "cmd_id": cid,
-                    "text": text[:60], "ts": __import__("time").time(),
+                    "text": (text or "客户端工作流")[:60], "ts": __import__("time").time(),
                 })
-                asyncio.create_task(self._bridge_run_gen(text, cid, wf=cmd.get("workflow")))
+                asyncio.create_task(self._bridge_run_gen(text, cid, wf=_wf))
                 self._emit_client_queue()
                 self._bridge_emit({"cmd_id": cid, "ok": True, "kind": "gen_queued", "text": text})
                 return
