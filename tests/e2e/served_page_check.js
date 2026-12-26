@@ -67,6 +67,40 @@ function findBrowser() {
     check('registered snapshot visible via /client/jobs', jobs && jobs.total === 1 && jobs.jobs[0].prompt === 'e2e prompt' && jobs.jobs[0].workflow['3'].class_type === 'KSampler', { total: jobs && jobs.total, prompt: jobs && jobs.jobs && jobs.jobs[0] && jobs.jobs[0].prompt });
     const ping = await page.evaluate(async () => { try { return await window.CQClientPipeline.pingComfy(); } catch (e) { return { threw: String(e && e.message || e) }; } });
     check('CQClientPipeline.pingComfy fails gracefully when no local ComfyUI', ping && ping.ok === false && typeof ping.error === 'string' && ping.threw === undefined, ping);
+    // ---- 设置页：客户端管线分区 + 服务端能力提示（来自真实 /ui） ----
+    // 真实页面上顶栏的本地徽标（#pipeBadge）可能覆盖标签区域，用页面自身的 switchTab 切到设置页（与用户点击标签走同一逻辑）
+    await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+    await page.waitForTimeout(900);
+    // 等待 /ui 能力探测回来（真实页面里 /ui 由同一桥接处理，异步更新 #pipeServerCaps）
+    await page.waitForFunction(() => { const el = document.getElementById('pipeServerCaps'); return el && el.textContent && el.textContent.indexOf('检测中') < 0; }, null, { timeout: 15000 }).catch(() => {});
+    const settingsState = await page.evaluate(() => ({
+      section: !!document.getElementById('clientPipeSection'),
+      mode: (document.getElementById('pipeMode') || {}).value || '',
+      caps: (document.getElementById('pipeServerCaps') || {}).textContent || '',
+      tplInput: !!document.getElementById('pipeTemplate'),
+      badge: (document.getElementById('pipeBadge') || {}).style ? document.getElementById('pipeBadge').style.display : 'missing',
+    }));
+    check('settings page shows client pipeline section + template input', settingsState.section && settingsState.tplInput && settingsState.mode === 'server', settingsState);
+    check('settings page reads client_pipeline capability from real /ui', /已支持客户端管线登记/.test(settingsState.caps), settingsState.caps);
+    // 保存客户端模式到 localStorage，顶栏徽标出现；保存非法模板被拒绝
+    await page.selectOption('#pipeMode', 'client');
+    await page.fill('#pipeModel', 'e2e-model.safetensors');
+    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.waitForTimeout(400);
+    const afterSave = await page.evaluate(() => ({ badge: (document.getElementById('pipeBadge') || {}).style ? document.getElementById('pipeBadge').style.display : 'missing', stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode || '' }));
+    check('saving client mode updates badge and localStorage', afterSave.badge !== 'none' && afterSave.badge !== 'missing' && afterSave.stored === 'client', afterSave);
+    await page.fill('#pipeTemplate', '{broken');
+    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.waitForTimeout(300);
+    const badTpl = await page.evaluate(() => ({ status: document.getElementById('pipeStatus').textContent, tpl: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').workflowTemplate }));
+    check('invalid template rejected in real settings page', /不是合法 JSON/.test(badTpl.status) && (badTpl.tpl === '' || badTpl.tpl === undefined), badTpl);
+    // 恢复服务端模式，避免影响后续状态（先清掉刚才故意输入的非法模板，否则保存会被校验拒绝）
+    await page.fill('#pipeTemplate', '');
+    await page.selectOption('#pipeMode', 'server');
+    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.waitForTimeout(300);
+    const backState = await page.evaluate(() => ({ display: document.getElementById('pipeBadge').style.display, mode: document.getElementById('pipeMode').value, stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode, status: document.getElementById('pipeStatus').textContent }));
+    check('switching back to server mode hides badge', backState.display === 'none' && backState.stored === 'server', backState);
     check('no page errors during served e2e', errors.length === 0, errors);
   } catch (e) {
     check('e2e setup', false, String(e && e.message || e));

@@ -341,6 +341,18 @@
     document.getElementById('pipeUpload').checked = !!cfg.uploadResult;
     document.getElementById('pipeTimeout').value = cfg.timeoutSec || 300;
     document.getElementById('pipeTemplate').value = (typeof cfg.workflowTemplate === 'string') ? cfg.workflowTemplate : '';
+    // 探测服务端能力：/ui 返回 client_pipeline=true 说明桥接已支持客户端工作流登记（只提示，不影响本地设置）
+    function probeServerCaps() {
+      try {
+        Promise.resolve(api('/ui')).then(function (ui) {
+          var el = document.getElementById('pipeServerCaps');
+          if (!el) return;
+          el.textContent = (ui && ui.client_pipeline) ? '已支持客户端管线登记（/client/*）' : '未声明客户端管线能力（旧版桥接仍可使用纯本地模式）';
+          el.title = '来自 /ui 的 client_pipeline 字段';
+        }).catch(function () { var el = document.getElementById('pipeServerCaps'); if (el) el.textContent = '无法读取 /ui（不影响本地 ComfyUI 直连）'; });
+      } catch (e) {}
+    }
+    probeServerCaps();
     document.getElementById('pipeSave').addEventListener('click', function () {
       var _tplRaw = (document.getElementById('pipeTemplate').value || '').trim();
       var _tplErr = '';
@@ -349,15 +361,7 @@
       save({ workflowTemplate: _tplRaw, mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
       document.getElementById('pipeStatus').textContent = '已保存到本机';
       try { ensureModeBadge(); } catch (e) {}
-    // 探测服务端能力：/ui 返回 client_pipeline=true 说明桥接已支持客户端工作流登记（只提示，不影响本地设置）
-    try {
-      api('/ui').then(function (ui) {
-        var el = document.getElementById('pipeServerCaps');
-        if (!el) return;
-        el.textContent = (ui && ui.client_pipeline) ? '已支持客户端管线登记（/client/*）' : '未声明客户端管线能力（旧版桥接仍可使用纯本地模式）';
-        el.title = '来自 /ui 的 client_pipeline 字段';
-      }).catch(function () { var el = document.getElementById('pipeServerCaps'); if (el) el.textContent = '无法读取 /ui（不影响本地 ComfyUI 直连）'; });
-    } catch (e) {}
+      probeServerCaps();
       toastSafe('生图管线配置已保存到本机', 'ok');
     });
     document.getElementById('pipeTest').addEventListener('click', async function () {
