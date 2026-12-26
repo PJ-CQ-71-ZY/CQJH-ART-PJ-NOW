@@ -52,8 +52,10 @@
 | `tests/bridge/test_client_registry.py` | 25 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页、成品图片校验与响应头、`/client/submit` 快照大小与数值钳制 |
 | `tests/bridge/test_client_gen.py` | 14 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
 | `tests/plugin/test_bridge_run_workflow.py` | 18 | 成功、执行失败、连接失败、空工作流、取消、缺少 prompt_id、`/view` 下载失败、无输出图片、状态清理 |
+| `tests/plugin/test_bridge_run_workflow.py` | 18 | 成功、执行失败、连接失败、空工作流、取消、缺少 prompt_id、`/view` 下载失败、无输出图片、状态清理 |
+| `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/e2e/test_served_page.py` | 10 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口 |
-| **合计** | **142** | **9 项全过（2026-12-27 03:04 最后一次全量）** |
+| **合计** | **151** | **10 项全过（2026-12-27 03:05 最后一次全量）** |
 
 ## 三、怎么复核
 

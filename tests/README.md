@@ -53,7 +53,8 @@ tests/
 │   ├── test_client_registry.py    /client/status|submit|result|jobs、鉴权、/cangqiong、/plan3d
 │   └── test_client_gen.py         /ui 能力标记、/client/gen 入队、全仓 Python 语法
 └── plugin/
-    └── test_bridge_run_workflow.py 插件工作流执行：成功/执行失败/连接失败/空工作流/取消
+    ├── test_bridge_run_workflow.py 插件工作流执行：成功/执行失败/连接失败/空工作流/取消/缺少 prompt_id/view 下载失败/无输出
+    └── test_bridge_queue.py        插件 _bridge_run_gen 队列/取消/工作流分派/纯文本路径
 ```
 
 ## 说明
