@@ -294,6 +294,7 @@
       '<div class="row"><label></label><label style="width:auto"><input type="checkbox" id="pipeUpload"> 成品回传服务端登记（服务端只保存不推理）</label></div>',
       '<div class="row"><label for="pipeTimeout">等待超时(秒)</label><input id="pipeTimeout" type="number" min="10" max="3600" step="10" style="width:90px"><span class="hint" style="color:var(--sub);font-size:var(--fs-xs)">本地 ComfyUI 排队+执行的最长等待时间，大图/慢卡可调大</span></div>',
       '<div class="row" style="align-items:flex-start"><label for="pipeTemplate" style="padding-top:6px">工作流模板</label><textarea id="pipeTemplate" rows="3" placeholder="可选：粘贴 ComfyUI API 格式 JSON，用 __PROMPT__ / __SEED__ 等占位符；留空使用内置最小工作流" style="flex:1;min-height:64px;font:var(--fs-xs)/1.5 var(--font-mono);resize:vertical"></textarea></div>',
+      '<div class="row"><label>服务端能力</label><span id="pipeServerCaps" style="color:var(--sub);font-size:var(--fs-xs)">检测中…</span></div>',
       '<div class="row appearance-actions"><label></label><button type="button" class="btn" id="pipeSave">保存管线配置（仅本机）</button><button type="button" class="btn ghost" id="pipeTest">测试 ComfyUI 连接</button><span id="pipeStatus" class="hint" role="status" aria-live="polite"></span></div>',
       '<div class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:12px">管线配置只保存在本机浏览器（localStorage），不上传账号；服务端只登记工作流快照与成品图。</div>'
     ].join('');
@@ -316,6 +317,15 @@
       save({ workflowTemplate: _tplRaw, mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
       document.getElementById('pipeStatus').textContent = '已保存到本机';
       try { ensureModeBadge(); } catch (e) {}
+    // 探测服务端能力：/ui 返回 client_pipeline=true 说明桥接已支持客户端工作流登记（只提示，不影响本地设置）
+    try {
+      api('/ui').then(function (ui) {
+        var el = document.getElementById('pipeServerCaps');
+        if (!el) return;
+        el.textContent = (ui && ui.client_pipeline) ? '已支持客户端管线登记（/client/*）' : '未声明客户端管线能力（旧版桥接仍可使用纯本地模式）';
+        el.title = '来自 /ui 的 client_pipeline 字段';
+      }).catch(function () { var el = document.getElementById('pipeServerCaps'); if (el) el.textContent = '无法读取 /ui（不影响本地 ComfyUI 直连）'; });
+    } catch (e) {}
       toastSafe('生图管线配置已保存到本机', 'ok');
     });
     document.getElementById('pipeTest').addEventListener('click', async function () {

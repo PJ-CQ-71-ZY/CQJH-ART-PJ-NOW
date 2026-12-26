@@ -43,7 +43,7 @@ function finish(out, errors) {
       if (p === '/gen') { serverGenCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"x"}' }); }
       if (p === '/client/submit') { clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
       if (p === '/client/result') { clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
-      const m = { '/health': { ok: true }, '/auth/me': ME, '/manifest': MANIFEST, '/ui': { llm_translate: true }, '/out': { since: 1, items: [] }, '/progress': { status: 'idle', pending: 0 }, '/policy': { ok: true, min_version: '' }, '/prefs': { ok: true, prefs: {} }, '/pay/config': { ok: true, enabled: false }, '/users': { ok: true, users: [] }, '/audit': { ok: true, items: [], total: 0 }, '/chat/list': { ok: true, contacts: [] }, '/chat/status': { ok: true, status: {} }, '/friends/requests': { ok: true, items: [] }, '/friends/circle': { ok: true, items: [] }, '/reports': { ok: true, items: [] } }[p] || { ok: true };
+      const m = { '/health': { ok: true }, '/auth/me': ME, '/manifest': MANIFEST, '/ui': { llm_translate: true, client_pipeline: true }, '/out': { since: 1, items: [] }, '/progress': { status: 'idle', pending: 0 }, '/policy': { ok: true, min_version: '' }, '/prefs': { ok: true, prefs: {} }, '/pay/config': { ok: true, enabled: false }, '/users': { ok: true, users: [] }, '/audit': { ok: true, items: [], total: 0 }, '/chat/list': { ok: true, contacts: [] }, '/chat/status': { ok: true, status: {} }, '/friends/requests': { ok: true, items: [] }, '/friends/circle': { ok: true, items: [] }, '/reports': { ok: true, items: [] } }[p] || { ok: true };
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m) });
     }
     return route.abort();
@@ -172,6 +172,10 @@ function finish(out, errors) {
   const stTxt = await page.textContent('#pipeStatus');
   check('connection failure hint mentions ComfyUI startup / CORS', /连接失败/.test(stTxt), stTxt);
   await page.click('.tabs .tab[data-tab="t2i"]'); await page.waitForTimeout(500);
+  // ---- settings shows server capability hint from /ui.client_pipeline ----
+  await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(800);
+  const caps = await page.textContent('#pipeServerCaps');
+  check('settings shows server supports client pipeline (from /ui)', /已支持客户端管线登记/.test(caps), caps);
   // ---- queue-position progress: /queue reports pending ahead, then running; /history resolves after 5 polls ----
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(500);
