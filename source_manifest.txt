@@ -113,6 +113,8 @@ tests/README.md
 tests/run_all.py
 tests/bridge/test_client_gen.py
 tests/bridge/test_client_registry.py
+tests/e2e/served_page_check.js
+tests/e2e/test_served_page.py
 tests/helpers/make_preview.py
 tests/plugin/test_bridge_run_workflow.py
 tests/web/harness.js

@@ -52,6 +52,8 @@ def run(cmd, env=None, timeout=600, cwd=REPO):
 
 
 def parse_summary(out):
+    if out.lstrip().startswith("SKIP"):
+        return {"pass": 0, "fail": 0, "errors": 0, "skip": True}
     """从输出中取最后一行 SUMMARY，或统计 PASS/FAIL 行。"""
     for line in reversed(out.splitlines()):
         line = line.strip()
@@ -71,7 +73,7 @@ def main():
     ap = argparse.ArgumentParser(description="苍穹小站回归测试")
     ap.add_argument("--skip-web", action="store_true")
     ap.add_argument("--skip-python", action="store_true")
-    ap.add_argument("--only", choices=["web", "bridge", "plugin", "build"])
+    ap.add_argument("--only", choices=["web", "bridge", "plugin", "e2e", "build"])
     ap.add_argument("--verbose", "-v", action="store_true")
     args = ap.parse_args()
 
@@ -137,8 +139,8 @@ def main():
                 print("screenshots:", shots)
 
     # ---------- 3. Python 侧测试 ----------
-    if not args.skip_python and args.only in (None, "bridge", "plugin"):
-        groups = ["bridge", "plugin"] if args.only is None else [args.only]
+    if not args.skip_python and args.only in (None, "bridge", "plugin", "e2e"):
+        groups = ["bridge", "plugin", "e2e"] if args.only is None else [args.only]
         for g in groups:
             d = os.path.join(HERE, g)
             if not os.path.isdir(d):
@@ -149,7 +151,8 @@ def main():
                 code, out, dt = run([PY, os.path.join(d, name)], timeout=240)
                 s = parse_summary(out)
                 ok = code == 0
-                results.append((g + "/" + name, "PASS" if ok else "FAIL", "pass=%d fail=%d" % (s.get("pass", 0), s.get("fail", 0)), dt))
+                status = "SKIP" if s.get("skip") else ("PASS" if ok else "FAIL")
+                results.append((g + "/" + name, status, "SKIP 缺少浏览器依赖" if s.get("skip") else "pass=%d fail=%d" % (s.get("pass", 0), s.get("fail", 0)), dt))
                 if args.verbose or not ok:
                     print("---- " + name + " ----")
                     print(out[-3000:])

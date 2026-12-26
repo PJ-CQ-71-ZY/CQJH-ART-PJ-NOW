@@ -131,8 +131,9 @@ python main.py --enable-cors-header "*"
 | `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status` | 6 |
 | `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、状态清理 | 12 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
+| `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误 | 10 |
 
-合计 8 个测试项 / 93 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 9 个测试项 / 103 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

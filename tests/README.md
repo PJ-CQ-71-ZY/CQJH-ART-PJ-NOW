@@ -20,6 +20,7 @@ python tests/run_all.py --only build # 只校验构建产物是否最新
 |---|---|
 | `tools/release/build_web.py --check`、`tests/bridge/*.py`、`tests/plugin/*.py` | Python 3.9+（仅标准库） |
 | `tests/web/*.js` | Node.js 18+、`playwright-core`（或 `playwright`）、Chromium / chrome-headless-shell。缺少依赖时 `run_all.py` 会把浏览器测试标记为 SKIP 并在汇总中说明缺什么 |
+| `tests/e2e/test_served_page.py` | 同上（Python 侧仅标准库；真实启动桥接 Handler 并用无头浏览器访问它托管的 `/cangqiong` 页面） |
 
 浏览器定位规则见 `tests/web/harness.js`：
 - `PLAYWRIGHT_CORE`：指向 `playwright-core` 模块目录（未设置时尝试 `require('playwright-core')`、`require('playwright')` 及本机已知路径）
@@ -45,6 +46,9 @@ tests/
 │   ├── test_behavior.js           行为：后端探测、隐私、提示统一、键盘、reduced-motion、令牌片段
 │   ├── test_client_pipeline.js    客户端 ComfyUI 管线（文生图）
 │   └── test_client_pipeline_i2i.js 客户端 ComfyUI 管线（图生图参考图上传）
+├── e2e/
+│   ├── test_served_page.py       真实桥接进程托管 /cangqiong → 无头浏览器加载 → 经页面 api() 调用 /client/status、/client/submit、/client/jobs、pingComfy
+│   └── served_page_check.js      上述 e2e 的浏览器侧脚本（由 Python 以环境变量 E2E_BASE/E2E_TOKEN 驱动）
 ├── bridge/
 │   ├── test_client_registry.py    /client/status|submit|result|jobs、鉴权、/cangqiong、/plan3d
 │   └── test_client_gen.py         /ui 能力标记、/client/gen 入队、全仓 Python 语法
@@ -58,3 +62,4 @@ tests/
 - 桥接测试通过重定向 `builtins.open` / `os.makedirs` 把 `D:\LongJiang` 运行目录映射到临时目录，并临时改写模块里的 `STATE` 等常量；不会触碰真实数据。
 - 插件测试用 AST 从 `plugins/astrbot_plugin_SDGen/main.py` 提取 `SDGenerator._bridge_run_workflow` 方法源码执行，不需要安装 AstrBot 依赖。
 - 截图仅用于人工核查，断言全部基于 DOM / 网络请求 / 返回值。
+- `tests/e2e/test_served_page.py` 不生成预览页：它启动真实的 `bridge.Handler`（随机端口），出站网络被桩掉（只允许 127.0.0.1），页面通过 `http://127.0.0.1:<port>/cangqiong` 加载并由页面内的 `api()` 与同一桥接交互。
