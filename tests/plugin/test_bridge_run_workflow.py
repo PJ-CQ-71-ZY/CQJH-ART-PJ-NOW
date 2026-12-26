@@ -224,5 +224,31 @@ srv6.shutdown()
 errs = [e for e in emitted if e.get('kind') == 'gen_error']
 check('no output images -> gen_error', len(errs) == 1 and '未产出图片' in errs[0].get('text', ''), emitted)
 check('running_cmd cleared after no output', f_ni._running_cmd == '', repr(f_ni._running_cmd))
+# ---- multiple output images: all saved, order preserved, both names reported ----
+emitted.clear(); state['polls'] = 0
+PNG_B = b'\x89PNG\r\n\x1a\n' + b'\x01' * 20
+class HMulti(H):
+    def do_GET(self):
+        if self.path.startswith('/history/pid-1'):
+            return self._json({'pid-1': {'status': {'status_str': 'success'}, 'outputs': {'9': {'images': [{'filename': 'out_0001.png', 'subfolder': '', 'type': 'output'}, {'filename': 'out_0002.png', 'subfolder': 'sub', 'type': 'output'}]}}}})
+        if self.path.startswith('/view?'):
+            if 'out_0002.png' in self.path:
+                self.send_response(200); self.send_header('Content-Type', 'image/png'); self.send_header('Content-Length', str(len(PNG_B))); self.end_headers(); self.wfile.write(PNG_B); return
+        return super().do_GET()
+srv8 = ThreadingHTTPServer(('127.0.0.1', 0), HMulti); port8 = srv8.server_address[1]
+threading.Thread(target=srv8.serve_forever, daemon=True).start()
+class FakeMulti(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port8}'}
+FakeMulti._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_multi():
+    f = FakeMulti(); await f._bridge_run_workflow(wf, 'cid-multi', lambda s: None); return f
+f_m = asyncio.run(main_multi())
+srv8.shutdown()
+done = [e for e in emitted if e.get('kind') == 'gen_done']
+imgs = done[0].get('images', []) if done else []
+check('multiple outputs: one gen_done lists both images in order', len(done) == 1 and len(imgs) == 2 and imgs[0].endswith('out_0001.png') and imgs[1].endswith('out_0002.png'), imgs)
+ok_bytes = len(imgs) == 2 and open(os.path.join(tmp, 'bot_images', imgs[0]), 'rb').read() == PNG and open(os.path.join(tmp, 'bot_images', imgs[1]), 'rb').read() == PNG_B
+check('multiple outputs: each file saved with its own bytes', ok_bytes and f_m._running_cmd == '', imgs)
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
