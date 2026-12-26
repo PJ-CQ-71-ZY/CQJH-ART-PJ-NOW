@@ -61,7 +61,7 @@
 | `__MODEL__` | Checkpoint 文件名 | 字符串 |
 | `__IMAGE__` | 上传后的参考图文件名 | 字符串 |
 
-模板非法（不是合法 JSON 或不是对象）时自动回退到内置工作流。模板只保存在本机浏览器，不随账号同步。
+模板可在「设置 → 生图管线 → 工作流模板」文本框中直接粘贴编辑：保存时会校验 JSON，非法内容会被拒绝并提示；留空则使用内置最小工作流。存储层面，模板非法（不是合法 JSON 或不是对象）时 `buildWorkflow()` 也会自动回退到内置工作流。模板只保存在本机浏览器，不随账号同步。
 
 示例（最小可运行模板）：
 
@@ -123,7 +123,7 @@ python main.py --enable-cors-header "*"
 
 | 测试 | 覆盖 | 断言数 |
 |---|---|---|
-| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、校验错误与连接失败提示、超时错误路径 | 24 |
+| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、校验错误与连接失败提示、超时错误路径 | 28 |
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
@@ -133,7 +133,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误 | 10 |
 
-合计 9 个测试项 / 103 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 9 个测试项 / 107 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

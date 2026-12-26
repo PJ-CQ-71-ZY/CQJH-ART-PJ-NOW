@@ -106,6 +106,18 @@ function finish(out, errors) {
   const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
   check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
   check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- settings UI exposes workflow template textarea: invalid JSON rejected, valid template saved to localStorage ----
+  await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(500);
+  check('settings UI has workflow template textarea', await page.locator('#pipeTemplate').count() === 1, await page.locator('#pipeTemplate').count());
+  await page.fill('#pipeTemplate', '{not json'); await page.click('#pipeSave'); await page.waitForTimeout(300);
+  const tplErr = await page.evaluate(() => ({ status: document.getElementById('pipeStatus').textContent, stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).workflowTemplate }));
+  check('invalid template rejected in settings UI (not saved)', /不是合法 JSON/.test(tplErr.status) && tplErr.stored === '', tplErr);
+  const goodTpl = JSON.stringify({ '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '__MODEL__' } }, '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'ui_tpl', images: ['4', 0] } } });
+  await page.fill('#pipeTemplate', goodTpl); await page.click('#pipeSave'); await page.waitForTimeout(300);
+  const tplOk = await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); return { status: document.getElementById('pipeStatus').textContent, stored: c.workflowTemplate === JSON.stringify({ '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '__MODEL__' } }, '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'ui_tpl', images: ['4', 0] } } }) }; });
+  check('valid template saved from settings UI to localStorage', tplOk.stored === true && /已保存到本机/.test(tplOk.status), tplOk);
+  await page.fill('#pipeTemplate', ''); await page.click('#pipeSave'); await page.waitForTimeout(300);
+  check('clearing template falls back to built-in workflow', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).workflowTemplate) === '', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).workflowTemplate));
   // ---- mode badge in topbar reflects client pipeline state ----
   const badge1 = await page.evaluate(() => { const b = document.getElementById('pipeBadge'); return b ? { display: b.style.display, text: b.textContent } : null; });
   check('topbar shows local ComfyUI badge in client mode', badge1 && badge1.display !== 'none' && badge1.text === '本地 ComfyUI', badge1);
