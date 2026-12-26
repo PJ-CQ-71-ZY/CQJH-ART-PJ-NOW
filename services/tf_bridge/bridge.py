@@ -2425,6 +2425,13 @@ class Handler(BaseHTTPRequestHandler):
                 wf = body.get("workflow")
                 if not isinstance(wf, dict) or not wf:
                     return self._send(400, {"error": "bad_workflow", "message": "缺少有效的 ComfyUI 工作流"})
+                # 与 /client/submit 一致的快照大小上限：工作流会写入 bot_cmd.jsonl 并转发给插件执行，超限直接拒绝
+                try:
+                    _wf_size = len(json.dumps(wf, ensure_ascii=False).encode("utf-8"))
+                except Exception:
+                    return self._send(400, {"error": "bad_workflow", "message": "工作流无法序列化"})
+                if _wf_size > 512 * 1024:
+                    return self._send(413, {"error": "workflow_too_large", "message": "工作流过大（上限 512 KB）"})
                 _user, _ip, _err = _gate(self, body, "文生图")
                 if _err:
                     return self._send(429 if _err.get("error") == "limited" else 403, _err)

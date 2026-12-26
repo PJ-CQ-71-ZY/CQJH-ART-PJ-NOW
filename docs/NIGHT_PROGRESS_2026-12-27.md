@@ -50,12 +50,12 @@
 | `tests/web/test_client_pipeline.js` | 70 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图、执行位置切换（clientExec 选择、服务端执行模式 POST /client/gen 入队且不直连本地 ComfyUI、服务端模式下带参考图生成提示且零网络请求）、服务端执行模式下应急停堆走服务端 /stop 而不中断本地 ComfyUI、顶栏徽标随执行位置切换文案、本地 ComfyUI 执行失败与 /view 取图失败路径、设置页保存 cfg=0 保留、整页重载后设置与徽标恢复、服务端执行模式队列满错误提示与重试恢复、服务端执行模式 /out 轮询 gen_done 展示成品、模板 i2i 占位符 __IMAGE__/__DENOISE__、lihua 主题下管线控件仍存在 | 70 |
 | `tests/web/test_client_pipeline_i2i.js` | 7 | 参考图上传（multipart）、图生图工作流、快照、预览、上传失败路径（不发 `/prompt`、不登记快照、按钮恢复） |
 | `tests/bridge/test_client_registry.py` | 28 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页、成品图片校验与响应头、`/client/submit` 快照大小与数值钳制 |
-| `tests/bridge/test_client_gen.py` | 14 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
+| `tests/bridge/test_client_gen.py` | 16 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
 | `tests/plugin/test_bridge_run_workflow.py` | 23 | 成功、执行失败、连接失败、空工作流、取消、`/prompt` 返回 error（回执带 ComfyUI 错误消息与详情）、响应缺少 prompt_id、`/view` 下载失败、`/view` 返回非图片内容（拒绝落盘并回执错误）、无输出图片、状态清理 |
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 8 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 28 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令、真实设置页执行位置下拉切换与徽标联动 | 28 |
-| **合计** | **217** | **11 项全过（2026-12-27 06:21 最后一次全量）** |
+| **合计** | **219** | **11 项全过（2026-12-27 06:26 最后一次全量）** |
 
 ## 三、怎么复核
 

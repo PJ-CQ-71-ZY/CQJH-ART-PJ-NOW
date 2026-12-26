@@ -98,6 +98,16 @@ for _l in _o(bridge.CMDFILE, encoding='utf-8').read().splitlines():
 check('queue drains after gen_done', bridge.pending_gen_count() == 0, bridge.pending_gen_count())
 code, raw = call('/client/gen', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'text': 'after drain', 'prompt': 'after drain'})
 check('/client/gen accepted again after queue drains', code == 200 and b'ok' in raw, {'code': code})
+# ---- workflow size cap on /client/gen (same 512 KB limit as /client/submit) ----
+big_wf = {'1': {'class_type': 'CLIPTextEncode', 'inputs': {'text': 'x' * (600 * 1024)}}}
+code, raw = call('/client/gen', 'POST', {'workflow': big_wf, 'text': 'too big', 'prompt': 'too big'})
+check('/client/gen rejects oversized workflow (413 workflow_too_large)', code == 413 and b'workflow_too_large' in raw, {'code': code, 'body': raw[:100]})
+try:
+    _lines_after_big = [l for l in _o(bridge.CMDFILE, encoding='utf-8') if 'too big' in l]
+except Exception:
+    _lines_after_big = []
+check('oversized /client/gen command is not queued', len(_lines_after_big) == 0, len(_lines_after_big))
+
 srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
