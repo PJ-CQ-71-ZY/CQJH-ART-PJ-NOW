@@ -54,7 +54,6 @@ check('queued command carries workflow + source', cmd.get('kind') == 'gen' and c
 code, raw = call('/client/gen', 'POST', {'prompt': 'no wf'}); check('/client/gen rejects missing workflow', code == 400, raw[:100])
 code, raw = call('/client/gen', 'POST', {'workflow': wf}, token='bad'); check('/client/gen enforces token', code == 401, str(code))
 code, raw = call('/client/status'); j = json.loads(raw); check('/client/status still reports no server inference', code == 200 and j.get('server_side_inference') is False, raw[:120])
-srv.shutdown()
 # ---- rate limiting: /client/gen shares the generation rate bucket with /gen (non-local clients only) ----
 bridge._hits.clear(); bridge._bans.clear(); bridge._violations.clear()
 class _FakeH:
@@ -71,5 +70,34 @@ class _LocalH(_FakeH):
     def __init__(self):
         self.client_address = ('127.0.0.1', 5555); self.headers = {}; self.path = '/client/gen'
 check('loopback still exempt from rate limiting', all(bridge.rate_check(_LocalH(), '/client/gen')[0] for _ in range(50)), 'local exempt')
+# ---- queue cap: when MAX_PENDING_GEN unfinished gen commands exist, /client/gen returns 429 queue_full ----
+import time as _time
+def _count_gen_lines():
+    try:
+        return sum(1 for l in _o(bridge.CMDFILE, encoding='utf-8') if '"kind": "gen"' in l)
+    except Exception:
+        return 0
+_start_gen = _count_gen_lines()
+while _count_gen_lines() - _start_gen < bridge.MAX_PENDING_GEN:
+    code, raw = call('/client/gen', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'text': 'fill', 'prompt': 'fill'})
+    if code != 200: break
+check('queue fills up to MAX_PENDING_GEN', bridge.pending_gen_count() >= bridge.MAX_PENDING_GEN, {'pending': bridge.pending_gen_count(), 'max': bridge.MAX_PENDING_GEN})
+code, raw = call('/client/gen', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'text': 'overflow', 'prompt': 'overflow'})
+jq = json.loads(raw)
+check('/client/gen returns 429 queue_full when queue is full', code == 429 and jq.get('error') == 'queue_full' and jq.get('retry_after') == 5, {'code': code, 'body': jq})
+code, raw = call('/gen', 'POST', {'text': 'overflow2'})
+check('/gen also rejected while queue full (shared cap)', code == 429 and b'queue_full' in raw, {'code': code})
+# drain: mark all pending gen commands as done -> /client/gen accepted again
+import json as _json
+for _l in _o(bridge.CMDFILE, encoding='utf-8').read().splitlines():
+    if '"kind": "gen"' in _l:
+        try:
+            _o2 = _json.loads(_l)
+            bridge._append_out({'cmd_id': _o2.get('id'), 'kind': 'gen_done', 'text': 'test drain'})
+        except Exception: pass
+check('queue drains after gen_done', bridge.pending_gen_count() == 0, bridge.pending_gen_count())
+code, raw = call('/client/gen', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'text': 'after drain', 'prompt': 'after drain'})
+check('/client/gen accepted again after queue drains', code == 200 and b'ok' in raw, {'code': code})
+srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
