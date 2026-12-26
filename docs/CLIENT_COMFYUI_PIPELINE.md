@@ -50,6 +50,33 @@
 
 界面「宽 × 高」输入框的值优先用于工作流的 `EmptyLatentImage` 与 `ImageScale`（步数、CFG、采样器、Checkpoint 使用本地管线配置）；成品除在预览区显示外，还会以本地 data URL 形式追加到下方画廊缩略图（带 `data-client-src` 标记，点击可切回预览）。
 
+## 3.1 自定义工作流模板（可选）
+
+如果内置的最小工作流不满足需求（例如想用 LoRA、精修、其他采样节点），可在本地 `localStorage["cangqiong.clientPipeline.v1"]` 中额外写入 `workflowTemplate`：一段 ComfyUI API 格式的 JSON 字符串（节点编号 → `{class_type, inputs}`）。启用模板后，`buildWorkflow()` 不再生成默认图，而是把模板中的占位符替换为本次生成的参数：
+
+| 占位符 | 替换为 | 类型 |
+|---|---|---|
+| `__PROMPT__` / `__NEGATIVE__` | 正向 / 反向提示词 | 字符串（可出现在子串中，如 `"masterpiece, __PROMPT__"`） |
+| `__SEED__` / `__STEPS__` / `__CFG__` / `__WIDTH__` / `__HEIGHT__` / `__DENOISE__` | 种子、步数、CFG、宽、高、重绘幅度 | 数字（值整个等于占位符时按数字替换） |
+| `__MODEL__` | Checkpoint 文件名 | 字符串 |
+| `__IMAGE__` | 上传后的参考图文件名 | 字符串 |
+
+模板非法（不是合法 JSON 或不是对象）时自动回退到内置工作流。模板只保存在本机浏览器，不随账号同步。
+
+示例（最小可运行模板）：
+
+```json
+{
+  "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "__MODEL__"}},
+  "5": {"class_type": "EmptyLatentImage", "inputs": {"width": "__WIDTH__", "height": "__HEIGHT__", "batch_size": 1}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "__PROMPT__", "clip": ["4", 1]}},
+  "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "__NEGATIVE__", "clip": ["4", 1]}},
+  "3": {"class_type": "KSampler", "inputs": {"seed": "__SEED__", "steps": "__STEPS__", "cfg": "__CFG__", "sampler_name": "euler", "scheduler": "normal", "denoise": "__DENOISE__", "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
+  "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
+  "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "my_style", "images": ["8", 0]}}
+}
+```
+
 ## 4. 本地 ComfyUI 的 CORS
 
 浏览器直连本地 ComfyUI 需要其允许跨域。启动 ComfyUI 时加参数：
@@ -96,7 +123,7 @@ python main.py --enable-cors-header "*"
 
 | 测试 | 覆盖 | 断言数 |
 |---|---|---|
-| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、校验错误与连接失败提示、超时错误路径 | 18 |
+| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、自定义工作流模板（占位符类型化替换、非法模板回退）、校验错误与连接失败提示、超时错误路径 | 21 |
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
@@ -105,7 +132,7 @@ python main.py --enable-cors-header "*"
 | `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、状态清理 | 12 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 
-合计 8 个测试项 / 82 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 8 个测试项 / 85 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

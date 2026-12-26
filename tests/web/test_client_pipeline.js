@@ -106,6 +106,20 @@ function finish(out, errors) {
   const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
   check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
   check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
+  const tplCheck = await page.evaluate(() => {
+    const P = window.CQClientPipeline;
+    const saved = P.load();
+    const template = { '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '__MODEL__' } }, '6': { class_type: 'CLIPTextEncode', inputs: { text: 'masterpiece, __PROMPT__', clip: ['4', 1] } }, '7': { class_type: 'CLIPTextEncode', inputs: { text: '__NEGATIVE__', clip: ['4', 1] } }, '5': { class_type: 'EmptyLatentImage', inputs: { width: '__WIDTH__', height: '__HEIGHT__', batch_size: 1 } }, '3': { class_type: 'KSampler', inputs: { seed: '__SEED__', steps: '__STEPS__', cfg: '__CFG__', denoise: '__DENOISE__', sampler_name: 'euler', scheduler: 'normal', model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } }, '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } }, '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'my_style', images: ['8', 0] } } };
+    P.save({ workflowTemplate: JSON.stringify(template) });
+    let out;
+    try { out = P.buildWorkflow('一只猫', 'lowres', { model: 'mymodel.safetensors', steps: 28, cfg: 4.5, width: 640, height: 960, seed: 12345, denoise: 1 }); } finally { P.save({ workflowTemplate: saved.workflowTemplate || '' }); }
+    return { template: out.template, wf: out.workflow, seed: out.seed };
+  });
+  check('custom template is used when configured', tplCheck.template === true && tplCheck.wf['9'].inputs.filename_prefix === 'my_style', { template: tplCheck.template, prefix: tplCheck.wf['9'].inputs.filename_prefix });
+  check('template placeholders typed: seed/steps/cfg/width/height numbers, prompt substring filled', typeof tplCheck.wf['3'].inputs.seed === 'number' && tplCheck.wf['3'].inputs.seed === 12345 && tplCheck.wf['3'].inputs.steps === 28 && tplCheck.wf['3'].inputs.cfg === 4.5 && tplCheck.wf['5'].inputs.width === 640 && tplCheck.wf['5'].inputs.height === 960 && tplCheck.wf['6'].inputs.text === 'masterpiece, 一只猫' && tplCheck.wf['7'].inputs.text === 'lowres' && tplCheck.wf['4'].inputs.ckpt_name === 'mymodel.safetensors', tplCheck.wf['3'].inputs);
+  const tplBad = await page.evaluate(() => { const P = window.CQClientPipeline; P.save({ workflowTemplate: '{not json' }); const out = P.buildWorkflow('fallback test', '', { model: 'dream.safetensors', steps: 20, cfg: 7 }); P.save({ workflowTemplate: '' }); return { template: !!out.template, hasK: !!(out.workflow['3'] && out.workflow['3'].class_type === 'KSampler') }; });
+  check('invalid template falls back to built-in workflow', tplBad.template === false && tplBad.hasK, tplBad);
   // ---- error path: ComfyUI validation error surfaces in UI ----
   await page.route('http://127.0.0.1:8188/prompt', async route => {
     if (global.__failNextPrompt) { global.__failNextPrompt = false; return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { type: 'prompt_outputs_failed_validation', message: 'Prompt outputs failed validation', details: 'CheckpointLoaderSimple.ckpt_name: model not found' }, node_errors: {} }) }); }

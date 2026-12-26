@@ -48,6 +48,29 @@
     var w = Math.round(Number(opts.width || p.width || 768));
     var h = Math.round(Number(opts.height || p.height || 1024));
     var seed = (opts.seed !== undefined && opts.seed !== null && String(opts.seed).trim() !== '') ? Number(opts.seed) : Math.floor(Math.random() * 2147483647);
+    // 自定义工作流模板（可选）：localStorage 中 workflowTemplate 为 ComfyUI API 格式 JSON；
+    // 支持占位符替换：字符串值中的 __PROMPT__ / __NEGATIVE__ / __SEED__ / __STEPS__ / __CFG__ / __WIDTH__ / __HEIGHT__ / __MODEL__ / __DENOISE__ / __IMAGE__
+    var tpl = null;
+    try { if (typeof p.workflowTemplate === 'string' && p.workflowTemplate.trim()) tpl = JSON.parse(p.workflowTemplate); } catch (e) { tpl = null; }
+    if (tpl && typeof tpl === 'object' && !Array.isArray(tpl) && Object.keys(tpl).length) {
+      var stepsV = Math.round(Number(opts.steps || p.steps || 20));
+      var cfgV = Number(opts.cfg || p.cfg || 7);
+      var denoiseV = opts.denoise !== undefined ? Number(opts.denoise) : 1;
+      // 值可以是字符串或数字：整串等于占位符时按目标类型替换，子串出现时按字符串拼接
+      var rep = { '__PROMPT__': String(prompt || ''), '__NEGATIVE__': String(negative || ''), '__SEED__': seed, '__STEPS__': stepsV, '__CFG__': cfgV, '__WIDTH__': w, '__HEIGHT__': h, '__MODEL__': String(model || ''), '__DENOISE__': denoiseV, '__IMAGE__': String(opts.i2iFileName || 'cangqiong_input.png') };
+      var fill = function (v) {
+        if (typeof v === 'string') {
+          if (Object.prototype.hasOwnProperty.call(rep, v)) return rep[v];
+          for (var k in rep) { if (v.indexOf(k) >= 0) v = v.split(k).join(String(rep[k])); }
+          return v;
+        }
+        if (Array.isArray(v)) return v.map(fill);
+        if (v && typeof v === 'object') { var o = {}; for (var kk in v) o[kk] = fill(v[kk]); return o; }
+        return v;
+      };
+      var filled = fill(tpl);
+      return { workflow: filled, seed: seed, width: w, height: h, model: model, template: true };
+    }
     var wf = {
       '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model || 'model.safetensors' } },
       '5': { class_type: 'EmptyLatentImage', inputs: { width: w, height: h, batch_size: 1 } },
