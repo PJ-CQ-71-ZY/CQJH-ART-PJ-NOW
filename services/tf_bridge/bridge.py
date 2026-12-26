@@ -1536,14 +1536,35 @@ class Handler(BaseHTTPRequestHandler):
                 wf = body.get("workflow")
                 if not isinstance(wf, (dict, list)) or not wf:
                     return self._send(400, {"error": "bad_workflow", "message": "缺少有效的 ComfyUI 工作流"})
+                # 工作流快照大小上限（512 KB 序列化后），避免超大/恶意载荷写满登记文件
+                try:
+                    _wf_size = len(json.dumps(wf, ensure_ascii=False).encode("utf-8"))
+                except Exception:
+                    return self._send(400, {"error": "bad_workflow", "message": "工作流无法序列化"})
+                if _wf_size > 512 * 1024:
+                    return self._send(413, {"error": "workflow_too_large", "message": "工作流快照过大（上限 512 KB）"})
                 user = _auth.resolve(_req_token(self, body))
+                def _num(key, lo, hi, integer=False):
+                    """把可选数值字段限制在合理区间；非数值/缺失返回 None，不抛异常。"""
+                    v = body.get(key)
+                    if v is None or isinstance(v, bool):
+                        return None
+                    try:
+                        x = float(v)
+                    except Exception:
+                        return None
+                    if x != x or x in (float("inf"), float("-inf")):
+                        return None
+                    x = max(lo, min(hi, x))
+                    return int(round(x)) if integer else x
                 job = {
                     "kind": str(body.get("kind") or "image")[:20],
                     "prompt": str(body.get("prompt") or "")[:4000],
                     "negative": str(body.get("negative") or "")[:2000],
                     "workflow": wf,
-                    "width": body.get("width"), "height": body.get("height"),
-                    "steps": body.get("steps"), "cfg": body.get("cfg"), "seed": body.get("seed"),
+                    "width": _num("width", 16, 16384, True), "height": _num("height", 16, 16384, True),
+                    "steps": _num("steps", 1, 200, True), "cfg": _num("cfg", 0, 100),
+                    "seed": _num("seed", 0, 2 ** 63, True),
                     "model": str(body.get("model") or "")[:200],
                     "client": str(body.get("client") or "")[:120],
                     "comfy_url": str(body.get("comfy_url") or "")[:200],

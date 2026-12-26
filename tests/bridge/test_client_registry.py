@@ -104,6 +104,19 @@ code_h, hdr_h, raw_h = call_h('/client/result/photo.png')
 check('result download has nosniff + sandbox CSP headers', code_h == 200 and hdr_h.get('X-Content-Type-Options') == 'nosniff' and 'sandbox' in (hdr_h.get('Content-Security-Policy') or '') and hdr_h.get('Content-Type') == 'image/jpeg', {k: hdr_h.get(k) for k in ('Content-Type', 'X-Content-Type-Options', 'Content-Security-Policy')})
 code, raw = call('/client/result/photo.png', token='wrong')
 check('result download requires token', code == 401, str(code))
+# 10c. submit validation: oversized workflow rejected (413), numeric fields clamped/sanitised
+big = {'1': {'class_type': 'CLIPTextEncode', 'inputs': {'text': 'x' * (600 * 1024)}}}
+code, raw = call('/client/submit', 'POST', {'workflow': big})
+check('oversized workflow snapshot rejected (413 workflow_too_large)', code == 413 and b'workflow_too_large' in raw, {'code': code, 'body': raw[:100]})
+code, raw = call('/client/submit', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'prompt': 'bounds', 'width': '999999', 'height': -5, 'steps': 'abc', 'cfg': 1e9, 'seed': '123.7'})
+jb = json.loads(raw)
+jobs_now = json.loads(call('/client/jobs')[1])['jobs']
+last = [x for x in jobs_now if x.get('prompt') == 'bounds'][-1]
+check('numeric fields clamped: width<=16384, height>=16, steps non-numeric->None, cfg<=100, seed int', last.get('width') == 16384 and last.get('height') == 16 and last.get('steps') is None and last.get('cfg') == 100.0 and last.get('seed') == 124, {k: last.get(k) for k in ('width', 'height', 'steps', 'cfg', 'seed')})
+code, raw = call('/client/submit', 'POST', {'workflow': {'3': {'class_type': 'KSampler', 'inputs': {}}}, 'prompt': 'bools', 'width': True, 'cfg': float('nan')})
+jobs_now = json.loads(call('/client/jobs')[1])['jobs']
+last2 = [x for x in jobs_now if x.get('prompt') == 'bools'][-1]
+check('bool / NaN numeric fields dropped to None', last2.get('width') is None and last2.get('cfg') is None, {k: last2.get(k) for k in ('width', 'cfg')})
 # 11. retention: job registry keeps only the latest 200 entries; pagination works; results pruned to 100
 for i in range(215):
     bridge.append_client_job({'prompt': 'p%d' % i, 'workflow': {'1': {'class_type': 'X'}}})
