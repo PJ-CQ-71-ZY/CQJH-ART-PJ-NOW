@@ -6414,7 +6414,10 @@ function modelWorkflowFile(id, file){
         logSafe('客户端管线：上传参考图到本地 ComfyUI…', 'ok');
         refName = await uploadReference(opts.i2iImage);
       }
-      var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: cfg.width, height: cfg.height, seed: (document.getElementById('seed') || {}).value, denoise: denoiseVal, i2iImage: !!opts.i2iImage, i2iFileName: refName || undefined });
+      // 宽高优先取界面上的「宽 × 高」输入框，缺省回落到本地管线配置；步数/CFG 使用本地管线配置
+      var uiW = parseInt((document.getElementById('w') || {}).value, 10) || 0;
+      var uiH = parseInt((document.getElementById('h') || {}).value, 10) || 0;
+      var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: (uiW >= 64 ? uiW : cfg.width), height: (uiH >= 64 ? uiH : cfg.height), seed: (document.getElementById('seed') || {}).value, denoise: denoiseVal, i2iImage: !!opts.i2iImage, i2iFileName: refName || undefined });
       logSafe('客户端管线：提交到本地 ComfyUI ' + base(), 'ok');
       try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 本地 ComfyUI 生成中…', false); } catch (e) {}
       var r = await comfyFetch('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: built.workflow, client_id: 'cangqiong-web-' + Math.random().toString(36).slice(2, 8) }) }, 15000);
@@ -6424,10 +6427,11 @@ function modelWorkflowFile(id, file){
       var dataUrl = await fetchImageAsDataUrl(img);
       // 展示成品
       try {
-        if (typeof showImage === 'function') showImage('client://' + img.filename);
         var stage = document.getElementById('stage');
         if (stage) { stage.innerHTML = ''; var im = document.createElement('img'); im.alt = '本地 ComfyUI 成品'; im.src = dataUrl; stage.appendChild(im); }
         var meta = document.getElementById('meta'); if (meta) meta.textContent = img.filename + ' · 本地 ComfyUI';
+        var gal = document.getElementById('gallery');
+        if (gal && !gal.querySelector('img[data-client-src="' + img.filename + '"]')) { var th = document.createElement('img'); th.src = dataUrl; th.alt = img.filename; th.title = img.filename + ' · 本地 ComfyUI'; th.dataset.clientSrc = img.filename; th.onclick = function(){ stage.innerHTML = ''; var im2 = document.createElement('img'); im2.alt = '本地 ComfyUI 成品'; im2.src = dataUrl; stage.appendChild(im2); }; gal.prepend(th); }
       } catch (e) {}
       // 成品回传服务端登记（服务端只保存，不推理）
       var uploaded = null;

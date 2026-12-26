@@ -76,12 +76,17 @@ function finish(out, errors) {
   await page.fill('#neg', 'lowres');
   await page.click('#genBtn');
   await page.waitForTimeout(4500);
+  await page.evaluate((p) => { window.__posted = p; }, comfyPromptPosted && comfyPromptPosted.prompt);
   check('workflow posted to local ComfyUI /prompt', !!comfyPromptPosted && !!comfyPromptPosted.prompt, comfyPromptPosted && Object.keys(comfyPromptPosted.prompt));
   const wf = comfyPromptPosted && comfyPromptPosted.prompt;
   check('workflow has CheckpointLoaderSimple + KSampler + SaveImage', wf && wf['4'].class_type === 'CheckpointLoaderSimple' && wf['3'].class_type === 'KSampler' && wf['9'].class_type === 'SaveImage', wf && { ckpt: wf['4'].inputs.ckpt_name, pos: wf['6'].inputs.text, neg: wf['7'].inputs.text, seed: wf['3'].inputs.seed });
   check('server /gen not called in client mode', serverGenCalled === false);
   check('workflow snapshot submitted to server', !!clientSubmitted && clientSubmitted.workflow && clientSubmitted.workflow['3'].class_type === 'KSampler' && clientSubmitted.model === 'dream.safetensors' && clientSubmitted.source === undefined, clientSubmitted && { model: clientSubmitted.model, prompt: clientSubmitted.prompt, comfy_url: clientSubmitted.comfy_url });
   check('result image uploaded to server registry', !!clientResult && /^data:image\/png;base64,/.test(clientResult.image) && clientResult.job_id === 'p1', clientResult && { job: clientResult.job_id, len: clientResult.image.length });
+  const sizes = await page.evaluate(() => { const wf = (window.__posted || {}); return wf; });
+  check('workflow size uses UI width/height inputs (768x1024)', wf && wf['5'] && wf['5'].inputs.width === 768 && wf['5'].inputs.height === 1024, wf && wf['5'] && wf['5'].inputs);
+  const gal = await page.evaluate(() => { const g = document.getElementById('gallery'); const im = g && g.querySelector('img[data-client-src]'); return { count: g ? g.querySelectorAll('img').length : 0, src: im ? im.src.slice(0, 22) : '', title: im ? im.title : '' }; });
+  check('local result thumbnail added to gallery from data URL', gal.count >= 1 && gal.src.indexOf('data:image/png;base64,') === 0 && /本地 ComfyUI/.test(gal.title), gal);
   const stage = await page.evaluate(() => ({ img: !!document.querySelector('#stage img'), meta: document.getElementById('meta').textContent }));
   check('result image shown in preview stage', stage.img, stage);
   // 日志面板由 buildRail('log') 在进入日志步骤时渲染；这里检查内存中的日志记录（logLine 写入 S.logs）
