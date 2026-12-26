@@ -577,7 +577,7 @@ def rate_check(handler, path: str):
         if until > now:
             return False, int(until - now), "banned"
 
-        is_gen = path.startswith("/gen")
+        is_gen = path.startswith("/gen") or path.startswith("/client/gen")
         rules = [RATE_GEN, RATE_GEN_HOUR] if is_gen else [RATE_ANY]
         bucket = user + ("|gen" if is_gen else "|any")
 
@@ -1511,7 +1511,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if _p == "/gen" and pending_gen_count() >= MAX_PENDING_GEN:
+        if _p in ("/gen", "/client/gen") and pending_gen_count() >= MAX_PENDING_GEN:
             return self._send(429, {"error": "queue_full", "retry_after": 5,
                                     "message": f"队列已满（最多 {MAX_PENDING_GEN} 个排队），请稍后再试"})
         u = urlparse(self.path)

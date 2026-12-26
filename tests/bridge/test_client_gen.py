@@ -55,5 +55,21 @@ code, raw = call('/client/gen', 'POST', {'prompt': 'no wf'}); check('/client/gen
 code, raw = call('/client/gen', 'POST', {'workflow': wf}, token='bad'); check('/client/gen enforces token', code == 401, str(code))
 code, raw = call('/client/status'); j = json.loads(raw); check('/client/status still reports no server inference', code == 200 and j.get('server_side_inference') is False, raw[:120])
 srv.shutdown()
+# ---- rate limiting: /client/gen shares the generation rate bucket with /gen (non-local clients only) ----
+bridge._hits.clear(); bridge._bans.clear(); bridge._violations.clear()
+class _FakeH:
+    def __init__(self):
+        self.client_address = ('203.0.113.9', 5555)
+        self.headers = {}
+        self.path = '/client/gen'
+res = []
+for i in range(bridge.RATE_GEN[0] + 1):
+    res.append(bridge.rate_check(_FakeH(), '/client/gen')[0])
+check('rate_check counts /client/gen in the generation bucket', res.count(True) == bridge.RATE_GEN[0] and res[-1] is False, {'allowed': res.count(True), 'limit': bridge.RATE_GEN[0]})
+check('rate_check /gen and /client/gen share one bucket', bridge.rate_check(_FakeH(), '/gen')[0] is False, 'same bucket enforced')
+class _LocalH(_FakeH):
+    def __init__(self):
+        self.client_address = ('127.0.0.1', 5555); self.headers = {}; self.path = '/client/gen'
+check('loopback still exempt from rate limiting', all(bridge.rate_check(_LocalH(), '/client/gen')[0] for _ in range(50)), 'local exempt')
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
