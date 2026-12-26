@@ -35,7 +35,7 @@
 
 ### 5. 测试全部迁入仓库 `tests/`（可移植）
 
-> 注：02:31 之后又完成了多轮加固（`/client/result` 图片魔数校验与 sandbox CSP、`/client/submit` 快照 512 KB 上限与数值钳制、客户端配置清洗、ComfyUI 请求不跟随重定向、纯本地模式网络隔离测试、插件更多错误路径、`.gitignore` 与取消跟踪 pyc、工作流数值健壮性（非法种子随机化 / steps<1 回落 / cfg=0 保留）等），均已在 `git log` 中，测试矩阵见下。
+> 注：02:31 之后又完成了多轮加固（`/client/result` 图片魔数校验与 sandbox CSP、`/client/submit` 快照 512 KB 上限与数值钳制、客户端配置清洗、ComfyUI 请求不跟随重定向、纯本地模式网络隔离测试、插件更多错误路径、`.gitignore` 与取消跟踪 pyc、工作流数值健壮性（非法种子随机化 / steps<1 回落 / cfg=0 保留）、设置页「执行位置」切换（直连本地 / 经服务端 ComfyUI `/client/gen`）等），均已在 `git log` 中，测试矩阵见下。
 - 入口 `tests/run_all.py`：构建校验 → 浏览器（web）→ 桥接（bridge）→ 插件（plugin）→ 端到端（e2e），汇总 PASS/FAIL/SKIP 并设退出码；`--only web|bridge|plugin|e2e|build`、`--skip-web`、`-v`。
 - 浏览器依赖探测：缺 `playwright-core` 或 Chromium 时标记 SKIP 并说明缺什么（`PLAYWRIGHT_CORE`、`CHROMIUM_EXE` 可指定；未设置时回退已知本机路径）。
 - 新增 `tests/e2e/test_served_page.py`：启动真实桥接 `Handler`（随机端口、临时目录、桩掉出站网络），无头浏览器加载它托管的 `/cangqiong` 页面并验证：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与 69 个动作加载、页面 `api()` 调通 `/client/status`/`/client/submit`/`/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误。
@@ -47,7 +47,7 @@
 | `tools/release/build_web.py --check` | 1 | 构建产物与源码同步 |
 | `tests/web/test_ui_regression.js` | 18 | 标签/管理菜单/无内联事件/主题/移动端 |
 | `tests/web/test_behavior.js` | 11 | 后端探测、无第三方 IP、toast、键盘、reduced-motion、零 `!important`、令牌片段 |
-| `tests/web/test_client_pipeline.js` | 43 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图 | 43 |
+| `tests/web/test_client_pipeline.js` | 49 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图、执行位置切换（clientExec 选择、服务端执行模式 POST /client/gen 入队且不直连本地 ComfyUI） | 49 |
 | `tests/web/test_client_pipeline_i2i.js` | 7 | 参考图上传（multipart）、图生图工作流、快照、预览、上传失败路径（不发 `/prompt`、不登记快照、按钮恢复） |
 | `tests/bridge/test_client_registry.py` | 25 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页、成品图片校验与响应头、`/client/submit` 快照大小与数值钳制 |
 | `tests/bridge/test_client_gen.py` | 14 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
@@ -56,7 +56,7 @@
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 8 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 19 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝 |
-| **合计** | **176** | **11 项全过（2026-12-27 03:58 最后一次全量）** |
+| **合计** | **182** | **11 项全过（2026-12-27 04:06 最后一次全量）** |
 
 ## 三、怎么复核
 

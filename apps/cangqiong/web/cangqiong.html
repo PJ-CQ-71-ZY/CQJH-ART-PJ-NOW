@@ -6310,6 +6310,8 @@ function modelWorkflowFile(id, file){
     c.height = Math.round(clampNum(c.height, 64, 8192, DEFAULTS.height));
     c.timeoutSec = Math.round(clampNum(c.timeoutSec, 10, 3600, DEFAULTS.timeoutSec));
     c.uploadResult = !!c.uploadResult;
+    // 客户端管线执行位置：local = 直连本地 ComfyUI；server = 只构造工作流经桥接 /client/gen 交给服务端 ComfyUI
+    c.clientExec = (c.clientExec === 'server') ? 'server' : 'local';
     c.model = String(c.model || '');
     c.sampler = String(c.sampler || DEFAULTS.sampler);
     c.scheduler = String(c.scheduler || DEFAULTS.scheduler);
@@ -6524,6 +6526,12 @@ function modelWorkflowFile(id, file){
     var neg = (document.getElementById('neg') && document.getElementById('neg').value || '').trim();
     var cfg = load();
     if (!cfg.model) { toastSafe('请先在「设置 → 生图管线」填写本地 ComfyUI 的 Checkpoint 模型名', 'err'); try { switchTab('settings'); } catch (e) {} return; }
+    // 服务端执行模式：参考图上传到本地 ComfyUI 不适用（浏览器不直连任何 ComfyUI），明确提示而不是上传到错误位置
+    if (cfg.clientExec === 'server' && opts.i2iImage) {
+      logSafe('服务端执行模式暂不支持图生图参考图上传：请把「执行位置」切回直连本地 ComfyUI，或改用文生图', 'warn');
+      toastSafe('服务端执行模式暂不支持图生图：请切回直连本地 ComfyUI 或改用文生图', 'warn');
+      return;
+    }
     if (btn) btn.disabled = true;
     try {
       var denoiseVal = (opts.denoise !== undefined) ? Number(opts.denoise) : ((document.getElementById('denoise') && parseFloat(document.getElementById('denoise').value)) || 0.55);
@@ -6537,6 +6545,16 @@ function modelWorkflowFile(id, file){
       var uiW = parseInt((document.getElementById('w') || {}).value, 10) || 0;
       var uiH = parseInt((document.getElementById('h') || {}).value, 10) || 0;
       var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: (uiW >= 64 ? uiW : cfg.width), height: (uiH >= 64 ? uiH : cfg.height), seed: (document.getElementById('seed') || {}).value, denoise: denoiseVal, i2iImage: !!opts.i2iImage, i2iFileName: refName || undefined });
+      // 执行位置 = 服务端：只把本机构造的工作流经桥接 /client/gen 入队，由插件转发给服务端 ComfyUI 执行（浏览器不直连任何 ComfyUI）
+      if (cfg.clientExec === 'server') {
+        logSafe('客户端管线：提交工作流到服务端 ComfyUI（/client/gen）', 'ok');
+        try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 已提交服务端 ComfyUI 队列，等待执行…', false); } catch (e) {}
+        var queued = await api('/client/gen', { workflow: built.workflow, text: pos, prompt: pos, negative: neg, client_id: 'cangqiong-web', width: built.width, height: built.height, steps: built.steps, cfg: built.cfg, seed: built.seed, model: built.model });
+        if (!queued || !queued.cmd_id) throw new Error((queued && (queued.message || queued.error)) || '服务端未返回 cmd_id');
+        logSafe('已入队 ' + queued.cmd_id + '（由服务端 ComfyUI 执行，成品经 /out 轮询返回）', 'ok');
+        toastSafe('已提交服务端 ComfyUI 队列', 'ok');
+        return { ok: true, queued: queued.cmd_id, server: true };
+      }
       logSafe('客户端管线：提交到本地 ComfyUI ' + base(), 'ok');
       try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 本地 ComfyUI 生成中…', false); } catch (e) {}
       var r = await comfyFetch('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: built.workflow, client_id: 'cangqiong-web-' + Math.random().toString(36).slice(2, 8) }) }, 15000);
@@ -6589,6 +6607,7 @@ function modelWorkflowFile(id, file){
     sec.innerHTML = [
       '<h3 style="margin-top:18px">生图管线</h3>',
       '<div class="row"><label for="pipeMode">管线</label>',
+      '<div class="row"><label for="pipeExec">执行位置</label><select id="pipeExec"><option value="local">直连本地 ComfyUI（默认）</option><option value="server">经服务端 ComfyUI 执行（/client/gen，插件转发）</option></select><span class="hint" style="color:var(--sub);font-size:var(--fs-xs)">仅影响执行位置：工作流始终由本机构造</span></div>',
       '  <select id="pipeMode"><option value="server">服务端（原逻辑）</option><option value="client">客户端 ComfyUI（本机）</option></select></div>',
       '<div class="row"><label for="pipeComfyUrl">ComfyUI 地址</label><input id="pipeComfyUrl" type="text" placeholder="http://127.0.0.1:8188" style="flex:1"></div>',
       '<div class="row"><label for="pipeModel">Checkpoint</label><input id="pipeModel" type="text" placeholder="model.safetensors" style="flex:1"><button type="button" class="btn ghost" id="pipeListModels">读取模型列表</button></div>',
@@ -6603,6 +6622,7 @@ function modelWorkflowFile(id, file){
     pane.appendChild(sec);
     try { ensureModeBadge(); } catch (e) {}
     document.getElementById('pipeMode').value = cfg.mode;
+    document.getElementById('pipeExec').value = cfg.clientExec || 'local';
     document.getElementById('pipeComfyUrl').value = cfg.comfyUrl;
     document.getElementById('pipeModel').value = cfg.model;
     document.getElementById('pipeSampler').value = cfg.sampler;
@@ -6628,7 +6648,7 @@ function modelWorkflowFile(id, file){
       var _tplErr = '';
       if (_tplRaw) { try { var _t = JSON.parse(_tplRaw); if (!_t || typeof _t !== 'object' || Array.isArray(_t)) _tplErr = '工作流模板必须是 JSON 对象'; } catch (e) { _tplErr = '工作流模板不是合法 JSON：' + e.message; } }
       if (_tplErr) { document.getElementById('pipeStatus').textContent = _tplErr; toastSafe(_tplErr, 'err'); return; }
-      save({ workflowTemplate: _tplRaw, mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
+      save({ workflowTemplate: _tplRaw, clientExec: document.getElementById('pipeExec').value, mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
       document.getElementById('pipeStatus').textContent = '已保存到本机';
       try { ensureModeBadge(); } catch (e) {}
       probeServerCaps();

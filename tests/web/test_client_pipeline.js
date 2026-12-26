@@ -41,6 +41,7 @@ function finish(out, errors) {
     if (u.startsWith('http://127.0.0.1:1211') || u.startsWith('https://longjiang.cqjh-art-lj.top')) {
       const p = new URL(u).pathname;
       if (p === '/gen') { serverGenCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"x"}' }); }
+      if (p === '/client/gen') { global.__clientGenPosted = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"cl-test123"}' }); }
       if (p === '/client/submit') { global.__submitCount = (global.__submitCount || 0) + 1; clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
       if (p === '/client/result') { global.__resultCount = (global.__resultCount || 0) + 1; clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
       if (p === '/out') global.__outCount = (global.__outCount || 0) + 1;
@@ -191,6 +192,33 @@ function finish(out, errors) {
   check('i2i tab guard does not register a server snapshot either', postCounts.submit === preCounts.submit, { before: preCounts.submit, after: postCounts.submit });
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(500);
+  // ---- execution place = server: client builds workflow and POSTs to bridge /client/gen, no direct ComfyUI calls ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  check('settings UI exposes execution place select (local/server)', await page.locator('#pipeExec').count() === 1, await page.locator('#pipeExec').count());
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  check('clientExec=server persisted to localStorage', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec) === 'server', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec));
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.fill('#pos', 'server exec test');
+  const beforeSrv = { prompts: global.__promptCount || 0, submit: global.__submitCount || 0 };
+  await page.click('#genBtn');
+  await page.waitForTimeout(1800);
+  const srvState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), disabled: document.getElementById('genBtn').disabled, progress: document.getElementById('liveProgress').textContent }));
+  check('server exec mode posts workflow to bridge /client/gen', !!global.__clientGenPosted && global.__clientGenPosted.workflow && global.__clientGenPosted.workflow['3'] && global.__clientGenPosted.workflow['3'].class_type === 'KSampler' && /已入队 cl-/.test(srvState.logs), { cmd: global.__clientGenPosted && global.__clientGenPosted.text, keys: global.__clientGenPosted && Object.keys(global.__clientGenPosted.workflow || {}).length });
+  check('server exec mode never calls local ComfyUI /prompt or /client/submit', (global.__promptCount || 0) === beforeSrv.prompts && (global.__submitCount || 0) === beforeSrv.submit && srvState.disabled === false, { promptsBefore: beforeSrv.prompts, promptsAfter: global.__promptCount || 0, submitBefore: beforeSrv.submit, submitAfter: global.__submitCount || 0 });
+  check('server exec mode log mentions /client/gen and cmd id', /提交工作流到服务端 ComfyUI/.test(srvState.logs) && /已入队 cl-/.test(srvState.logs), srvState.logs.slice(-140));
+  // restore local mode
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  check('clientExec restored to local', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec) === 'local', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec));
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
