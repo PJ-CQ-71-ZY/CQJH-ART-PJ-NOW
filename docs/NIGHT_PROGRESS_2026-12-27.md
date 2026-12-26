@@ -70,21 +70,11 @@ $env:PLAYWRIGHT_CORE = "C:\Users\Administrator\.dsh\profiles\desktop\node_module
 python tests/run_all.py
 ```
 
-## 3.1 可移植性实测（2026-12-27 03:11）
+## 3.1 可移植性实测（2026-12-27 04:31 复验）
 
-- 用 `python tools/release/source_export.py --out ../_work/portable-check.zip` 打包（131 文件，20.7 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**（当时记录为 10 项 / 151 条；之后新增插件队列/入口等测试，当前为 11 项 / 182 条）通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
-- 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 6 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
-
-## 五、最终复核清单（2026-12-27 03:52）
-
-- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（43 个提交，含变基后的 `4044296` 基础修复）
-- [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
-- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 193 条断言 / 0 失败 / 0 跳过**（2026-12-27 04:25 全量）
-- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（Python 侧 6 项、完整含浏览器 11 项均通过）
-- [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
-- [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除
-- [x] 未在真实 AstrBot + 真实 ComfyUI 上端到端验证（见上节限制）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器
+- 用 `python tools/release/source_export.py --out ../_work/portable-check2.zip` 打包（132 文件，约 20.7 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **193 条断言**通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 
 ## 四、已知限制（未在真实环境端到端验证）
 
