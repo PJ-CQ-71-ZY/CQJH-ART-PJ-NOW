@@ -3,18 +3,33 @@
    环境变量：PLAYWRIGHT_CORE、CHROMIUM_EXE 同 tests/web/harness.js。 */
 'use strict';
 const fs = require('fs');
+const path = require('path');
+const os = require('os');
 
 function loadPlaywright() {
   const dirs = [process.env.PLAYWRIGHT_CORE || 'playwright-core', 'playwright'];
-  if (!process.env.PLAYWRIGHT_CORE) dirs.push('C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core');
+  if (!process.env.PLAYWRIGHT_CORE) dirs.push(path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'node_modules', 'playwright-core'));
   for (const d of dirs) { try { const m = require(d); if (m && m.chromium && typeof m.chromium.launch === 'function') return m; } catch (e) {} }
   throw new Error('未找到 playwright-core');
 }
+function detectPlaywrightBrowsers() {
+  const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : '', path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright'), path.join(os.homedir(), '.cache', 'ms-playwright')].filter(Boolean);
+  const out = [];
+  for (const root of roots) {
+    let names = [];
+    try { names = fs.readdirSync(root); } catch (e) { continue; }
+    for (const name of names) {
+      if (name.startsWith('chromium_headless_shell-')) {
+        for (const sub of ['chrome-headless-shell-win64/chrome-headless-shell.exe', 'chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-headless-shell-mac-x64/chrome-headless-shell', 'chrome-headless-shell-mac-arm64/chrome-headless-shell']) out.push(path.join(root, name, sub));
+      } else if (name.startsWith('chromium-')) {
+        for (const sub of ['chrome-win64/chrome.exe', 'chrome-win/chrome.exe', 'chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium']) out.push(path.join(root, name, sub));
+      }
+    }
+  }
+  return out;
+}
 function findBrowser() {
-  const cands = [process.env.CHROMIUM_EXE,
-    'C:/Users/Administrator/AppData/Local/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe',
-    'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe',
-    '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].filter(Boolean);
+  const cands = [process.env.CHROMIUM_EXE].concat(detectPlaywrightBrowsers(), ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable']).filter(Boolean);
   for (const p of cands) { try { if (fs.existsSync(p)) return p; } catch (e) {} }
   throw new Error('未找到 Chromium');
 }

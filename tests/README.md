@@ -23,8 +23,9 @@ python tests/run_all.py --only build # 只校验构建产物是否最新
 | `tests/e2e/test_served_page.py` | 同上（Python 侧仅标准库；真实启动桥接 Handler 并用无头浏览器访问它托管的 `/cangqiong` 页面） |
 
 浏览器定位规则见 `tests/web/harness.js`：
-- `PLAYWRIGHT_CORE`：指向 `playwright-core` 模块目录（未设置时尝试 `require('playwright-core')`、`require('playwright')` 及本机已知路径）
-- `CHROMIUM_EXE`：指向 `chrome-headless-shell.exe` / `chrome.exe` / chromium（未设置时自动探测常见缓存路径）
+- `PLAYWRIGHT_CORE`：指向 `playwright-core` 模块目录（未设置时尝试 `require('playwright-core')`、`require('playwright')`，再回退到当前用户目录下的 `~/.dsh/profiles/desktop/node_modules/playwright-core`；显式设置了该变量但无效时不会回退，便于验证「缺少依赖 → SKIP」）
+- `CHROMIUM_EXE`：指向 `chrome-headless-shell.exe` / `chrome.exe` / chromium（未设置时按当前用户的 Playwright 缓存目录自动探测：`%LOCALAPPDATA%/ms-playwright`、`~/AppData/Local/ms-playwright`、`~/.cache/ms-playwright`，以及系统常见安装路径）
+- `PLAYWRIGHT_BROWSERS_PATH`：Playwright 浏览器缓存根目录（可选）
 - `CQ_KEEP_SHOTS=1`：运行结束后打印截图目录（默认截图留在系统临时目录的 `cq-web-test-*/shots`）
 
 示例（PowerShell）：

@@ -15,13 +15,27 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const CANDIDATE_BROWSERS = [
-  process.env.CHROMIUM_EXE,
-  'C:/Users/Administrator/AppData/Local/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe',
-  'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe',
+// 自动探测本机 Playwright 浏览器缓存（Windows：%LOCALAPPDATA%/ms-playwright 或 %USERPROFILE%/AppData/Local/ms-playwright），不写死用户名
+function detectPlaywrightBrowsers() {
+  const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : '', path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright'), path.join(os.homedir(), '.cache', 'ms-playwright')].filter(Boolean);
+  const out = [];
+  for (const root of roots) {
+    let names = [];
+    try { names = fs.readdirSync(root); } catch (e) { continue; }
+    for (const name of names) {
+      if (name.startsWith('chromium_headless_shell-')) {
+        for (const sub of ['chrome-headless-shell-win64/chrome-headless-shell.exe', 'chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-headless-shell-mac-x64/chrome-headless-shell', 'chrome-headless-shell-mac-arm64/chrome-headless-shell']) out.push(path.join(root, name, sub));
+      } else if (name.startsWith('chromium-')) {
+        for (const sub of ['chrome-win64/chrome.exe', 'chrome-win/chrome.exe', 'chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium']) out.push(path.join(root, name, sub));
+      }
+    }
+  }
+  return out;
+}
+const CANDIDATE_BROWSERS = [process.env.CHROMIUM_EXE].concat(detectPlaywrightBrowsers(), [
   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-].filter(Boolean);
+]).filter(Boolean);
 
 function findBrowserExecutable() {
   for (const p of CANDIDATE_BROWSERS) { try { if (fs.existsSync(p)) return p; } catch (e) {} }
@@ -29,8 +43,9 @@ function findBrowserExecutable() {
 }
 
 function loadPlaywright() {
-  const dirs = [process.env.PLAYWRIGHT_CORE, 'playwright-core', 'playwright',
-    'C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core'].filter(Boolean);
+  // 仅在未显式指定 PLAYWRIGHT_CORE 时才回退到本机已知路径（按当前用户目录推导），便于测试“缺少依赖”的场景
+  const dirs = [process.env.PLAYWRIGHT_CORE || 'playwright-core', 'playwright'];
+  if (!process.env.PLAYWRIGHT_CORE) dirs.push(path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'node_modules', 'playwright-core'));
   for (const d of dirs) {
     try {
       const m = require(d);
