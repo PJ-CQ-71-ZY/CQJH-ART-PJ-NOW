@@ -247,6 +247,31 @@ function finish(out, errors) {
   await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
+  // ---- server execution place: emergency stop must call server /stop, NOT local ComfyUI /interrupt ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  const intrBefore = global.__interrupted || 0;
+  let srvStopCalled = false;
+  await page.route('**/stop', async route => { srvStopCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.evaluate(() => { const b = document.getElementById('stopBtn'); b.style.display = ''; b.click(); });
+  await page.waitForTimeout(1200);
+  const srvStopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
+  check('server exec mode: emergency stop calls server /stop and not local ComfyUI /interrupt', srvStopCalled === true && (global.__interrupted || 0) === intrBefore, { serverStop: srvStopCalled, localInterruptsBefore: intrBefore, localInterruptsAfter: global.__interrupted || 0 });
+  check('server exec mode: stop log mentions server interrupt', /已发送应急停堆/.test(srvStopLogs), srvStopLogs.slice(-90));
+  // restore local mode
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;

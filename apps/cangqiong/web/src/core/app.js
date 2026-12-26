@@ -1145,8 +1145,9 @@ async function openPay(){
 }
 
 async function emergencyStop(){
-  // 客户端 ComfyUI 管线：中断的是本机 ComfyUI（/interrupt + /queue clear），不调用服务端 /stop
-  if (typeof window.CQClientPipeline !== 'undefined' && window.CQClientPipeline.enabled()){
+  // 客户端 ComfyUI 管线（直连本地执行位置）：中断的是本机 ComfyUI（/interrupt + /queue clear），不调用服务端 /stop。
+  // 若「执行位置」选了经服务端 ComfyUI（/client/gen），任务在服务端跑，应走下面的服务端 /stop 路径。
+  if (typeof window.CQClientPipeline !== 'undefined' && window.CQClientPipeline.enabled() && window.CQClientPipeline.load().clientExec !== 'server'){
     if (!confirm('确定要应急停堆吗？会中断本地 ComfyUI 当前任务并清空其队列')) return;
     try{
       const r = await window.CQClientPipeline.interrupt();
