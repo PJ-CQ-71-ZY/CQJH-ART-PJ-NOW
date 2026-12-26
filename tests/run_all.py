@@ -92,6 +92,21 @@ def main():
         if not node:
             results.append(("web/*", "SKIP", "未找到 node", 0))
         else:
+            # 能力探测：没有 playwright-core 或 Chromium 时直接标记 SKIP，而不是逐个脚本失败
+            missing = []
+            probe = "const h=require('./tests/web/harness.js');process.exit(h.findBrowserExecutable()?0:4)"
+            code_p, out_p, _ = run([node, "-e", probe], env=dict(os.environ, CQ_PREVIEW=os.path.join(HERE, 'helpers', 'make_preview.py'), CQ_PREVIEW_RAW='x'), timeout=90)
+            if code_p != 0:
+                if '未找到 playwright-core' in out_p or 'Cannot find module' in out_p:
+                    missing.append("playwright-core")
+                elif '未找到 Chromium' in out_p:
+                    missing.append("Chromium")
+                else:
+                    missing.append("浏览器运行环境（%s）" % out_p.strip().splitlines()[-1][:60] if out_p.strip() else "浏览器运行环境")
+            if missing:
+                results.append(("web/*", "SKIP", "缺少 " + ", ".join(missing) + "（见 tests/README.md）", 0))
+                web_dir = None
+        if node and web_dir and os.path.isdir(web_dir):
             work = tempfile.mkdtemp(prefix="cq-web-test-")
             shots = os.path.join(work, "shots")
             os.makedirs(shots, exist_ok=True)

@@ -19,7 +19,7 @@ python tests/run_all.py --only build # 只校验构建产物是否最新
 | 测试 | 需要 |
 |---|---|
 | `tools/release/build_web.py --check`、`tests/bridge/*.py`、`tests/plugin/*.py` | Python 3.9+（仅标准库） |
-| `tests/web/*.js` | Node.js 18+、`playwright-core`（或 `playwright`）、Chromium / chrome-headless-shell |
+| `tests/web/*.js` | Node.js 18+、`playwright-core`（或 `playwright`）、Chromium / chrome-headless-shell。缺少依赖时 `run_all.py` 会把浏览器测试标记为 SKIP 并在汇总中说明缺什么 |
 
 浏览器定位规则见 `tests/web/harness.js`：
 - `PLAYWRIGHT_CORE`：指向 `playwright-core` 模块目录（未设置时尝试 `require('playwright-core')`、`require('playwright')` 及本机已知路径）
