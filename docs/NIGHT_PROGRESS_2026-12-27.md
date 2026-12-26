@@ -85,7 +85,7 @@ python tests/run_all.py
 
 ## 五、最终复核清单（2026-12-27 04:44）
 
-- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（最新 `c06bbb7`，共 57 个提交，含变基后的 `4044296` 基础修复）
+- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（最新 `81dc2c9`，共 58 个提交，含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
 - [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 193 条断言 / 0 失败 / 0 跳过**（2026-12-27 04:44 全量）
 - [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1）
