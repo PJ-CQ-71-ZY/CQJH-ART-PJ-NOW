@@ -417,6 +417,27 @@ function finish(out, errors) {
   await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
+  // ---- storage event (another tab changed pipeline config): badge updates without reload ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeMode', 'client');
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  const badgeBeforeStorage = await page.evaluate(() => ({ text: document.getElementById('pipeBadge').textContent, display: document.getElementById('pipeBadge').style.display }));
+  check('badge is 本地 ComfyUI in client/local mode before storage event', badgeBeforeStorage.text === '本地 ComfyUI' && badgeBeforeStorage.display !== 'none', badgeBeforeStorage);
+  // 模拟另一个标签页把配置改为 server 执行位置：浏览器派发 storage 事件，本页徽标应同步更新
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.clientExec = 'server'; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); window.dispatchEvent(new StorageEvent('storage', { key: 'cangqiong.clientPipeline.v1' })); });
+  await page.waitForTimeout(300);
+  const badgeAfterStorage = await page.evaluate(() => ({ text: document.getElementById('pipeBadge').textContent, display: document.getElementById('pipeBadge').style.display }));
+  check('storage event from another tab updates badge to 服务端 ComfyUI without reload', badgeAfterStorage.text === '服务端 ComfyUI' && badgeAfterStorage.display !== 'none', badgeAfterStorage);
+  // restore
+  await page.selectOption('#pipeExec', 'local');
+  await page.selectOption('#pipeMode', 'client');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
