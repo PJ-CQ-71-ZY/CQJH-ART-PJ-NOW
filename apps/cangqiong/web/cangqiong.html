@@ -6292,16 +6292,41 @@ function modelWorkflowFile(id, file){
     autoStartServer: false       // 预留：客户端管线不要求服务端运行 ComfyUI
   };
 
+  function clampNum(v, lo, hi, dflt) {
+    var n = Number(v);
+    if (!isFinite(n)) n = dflt;
+    return Math.max(lo, Math.min(hi, n));
+  }
+  // 清洗本地配置：数值钳制到合理区间，comfyUrl 只允许 http(s)，mode 只允许 server/client
+  function normalize(o) {
+    var c = Object.assign({}, DEFAULTS, (o && typeof o === 'object') ? o : {});
+    c.mode = (c.mode === 'client') ? 'client' : 'server';
+    var u = String(c.comfyUrl || '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(u)) u = DEFAULTS.comfyUrl;
+    c.comfyUrl = u;
+    c.steps = Math.round(clampNum(c.steps, 1, 200, DEFAULTS.steps));
+    c.cfg = clampNum(c.cfg, 0, 100, DEFAULTS.cfg);
+    c.width = Math.round(clampNum(c.width, 64, 8192, DEFAULTS.width));
+    c.height = Math.round(clampNum(c.height, 64, 8192, DEFAULTS.height));
+    c.timeoutSec = Math.round(clampNum(c.timeoutSec, 10, 3600, DEFAULTS.timeoutSec));
+    c.uploadResult = !!c.uploadResult;
+    c.model = String(c.model || '');
+    c.sampler = String(c.sampler || DEFAULTS.sampler);
+    c.scheduler = String(c.scheduler || DEFAULTS.scheduler);
+    if (typeof c.workflowTemplate !== 'string') c.workflowTemplate = '';
+    return c;
+  }
   function load() {
     try {
       var raw = localStorage.getItem(LS);
       var o = raw ? JSON.parse(raw) : {};
-      return Object.assign({}, DEFAULTS, o && typeof o === 'object' ? o : {});
+      return normalize(o);
     } catch (e) { return Object.assign({}, DEFAULTS); }
   }
   function save(patch) {
     var cur = load();
     Object.assign(cur, patch || {});
+    cur = normalize(cur);
     try { localStorage.setItem(LS, JSON.stringify(cur)); } catch (e) {}
     return cur;
   }

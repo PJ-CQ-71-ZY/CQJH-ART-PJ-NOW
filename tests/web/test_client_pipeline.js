@@ -118,6 +118,20 @@ function finish(out, errors) {
   check('valid template saved from settings UI to localStorage', tplOk.stored === true && /已保存到本机/.test(tplOk.status), tplOk);
   await page.fill('#pipeTemplate', ''); await page.click('#pipeSave'); await page.waitForTimeout(300);
   check('clearing template falls back to built-in workflow', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).workflowTemplate) === '', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).workflowTemplate));
+  // ---- config normalization: out-of-range / malicious localStorage values are clamped and sanitized on load ----
+  const norm = await page.evaluate(() => {
+    const P = window.CQClientPipeline;
+    const savedRaw = localStorage.getItem(P.LS_KEY);
+    try {
+      localStorage.setItem(P.LS_KEY, JSON.stringify({ mode: 'evil', comfyUrl: 'javascript:alert(1)', steps: 99999, cfg: -50, width: 3, height: 999999, timeoutSec: 1, uploadResult: 'yes', model: 123, sampler: null, workflowTemplate: { bad: 1 } }));
+      const c = P.load();
+      return c;
+    } finally { if (savedRaw !== null) localStorage.setItem(P.LS_KEY, savedRaw); }
+  });
+  check('config load normalizes mode/url/numbers', norm.mode === 'server' && norm.comfyUrl === 'http://127.0.0.1:8188' && norm.steps === 200 && norm.cfg === 0 && norm.width === 64 && norm.height === 8192 && norm.timeoutSec === 10, { mode: norm.mode, url: norm.comfyUrl, steps: norm.steps, cfg: norm.cfg, width: norm.width, height: norm.height, timeout: norm.timeoutSec });
+  check('config load coerces types: uploadResult boolean, model string, sampler default, template string', norm.uploadResult === true && norm.model === '123' && norm.sampler === 'euler' && norm.workflowTemplate === '', { uploadResult: norm.uploadResult, model: norm.model, sampler: norm.sampler, template: norm.workflowTemplate });
+  const norm2 = await page.evaluate(() => { const P = window.CQClientPipeline; const savedRaw = localStorage.getItem(P.LS_KEY); try { const c = P.save({ mode: 'client', comfyUrl: 'https://comfy.example.com/', steps: 0, cfg: 'abc', timeoutSec: 99999 }); return { steps: c.steps, cfg: c.cfg, timeout: c.timeoutSec, url: c.comfyUrl, stored: JSON.parse(localStorage.getItem(P.LS_KEY)).steps }; } finally { if (savedRaw !== null) localStorage.setItem(P.LS_KEY, savedRaw); } });
+  check('config save clamps values before writing localStorage', norm2.steps === 1 && norm2.cfg === 7 && norm2.timeout === 3600 && norm2.url === 'https://comfy.example.com/' && norm2.stored === 1, norm2);
   // ---- mode badge in topbar reflects client pipeline state ----
   const badge1 = await page.evaluate(() => { const b = document.getElementById('pipeBadge'); return b ? { display: b.style.display, text: b.textContent } : null; });
   check('topbar shows local ComfyUI badge in client mode', badge1 && badge1.display !== 'none' && badge1.text === '本地 ComfyUI', badge1);
