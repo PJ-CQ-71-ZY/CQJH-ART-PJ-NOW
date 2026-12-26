@@ -83,7 +83,7 @@ python tests/run_all.py
 - 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
 - `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
 
-## 五、最终复核清单（2026-12-27 05:50）
+## 五、最终复核清单（2026-12-27 05:56）
 
 - [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 查总数、`git log -1` 查最新；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
