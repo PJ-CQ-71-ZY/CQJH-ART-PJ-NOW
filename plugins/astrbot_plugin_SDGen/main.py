@@ -4922,6 +4922,10 @@ class SDGenerator(Star):
                         continue
                     q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")})
                     raw = _u.urlopen(comfy + "/view?" + q, timeout=60).read()
+                    # 只接受真实图片字节：避免把空响应/错误页面当作成品落盘并回执 gen_done
+                    _is_img = raw[:8] == b"\x89PNG\r\n\x1a\n" or raw[:3] == b"\xff\xd8\xff" or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP") or raw[:6] in (b"GIF87a", b"GIF89a")
+                    if not _is_img:
+                        raise RuntimeError("ComfyUI 返回的输出不是有效图片（%d 字节）" % len(raw))
                     name = "%d_%s" % (int(_time.time()), _os.path.basename(im["filename"]))
                     with open(_os.path.join(img_dir, name), "wb") as f:
                         f.write(raw)

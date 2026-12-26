@@ -179,6 +179,31 @@ srv5.shutdown()
 errs = [e for e in emitted if e.get('kind') == 'gen_error']
 check('/view failure -> gen_error, no gen_done', len(errs) == 1 and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
 check('running_cmd cleared after /view failure', f_vf._running_cmd == '', repr(f_vf._running_cmd))
+
+# ---- error path: /view returns 200 but non-image bytes (e.g. HTML error page) -> gen_error, nothing saved ----
+emitted.clear(); state['polls'] = 0
+class HViewHtml(H):
+    def do_GET(self):
+        if self.path.startswith('/view?'):
+            body = b'<html>gateway error</html>'
+            self.send_response(200); self.send_header('Content-Type', 'text/html'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body); return
+        return super().do_GET()
+srv7 = ThreadingHTTPServer(('127.0.0.1', 0), HViewHtml); port7 = srv7.server_address[1]
+threading.Thread(target=srv7.serve_forever, daemon=True).start()
+class FakeViewHtml(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port7}'}
+FakeViewHtml._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_viewhtml():
+    f = FakeViewHtml(); await f._bridge_run_workflow(wf, 'cid-vh', lambda s: None); return f
+f_vh = asyncio.run(main_viewhtml())
+srv7.shutdown()
+errs = [e for e in emitted if e.get('kind') == 'gen_error']
+check('non-image /view body -> gen_error (no gen_done, no file saved)', len(errs) == 1 and '不是有效图片' in errs[0].get('text', '') and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
+import glob as _glob
+saved_html = [x for x in _glob.glob(os.path.join(tmp, 'bot_images', '*')) if os.path.basename(x).endswith('out_0001.png') and os.path.getsize(x) != len(PNG)]
+check('non-image /view body is not written to bot_images', len(saved_html) == 0 and f_vh._running_cmd == '', saved_html[:2])
+
 # ---- error path: entry has no output images -> gen_error ----
 emitted.clear(); state['polls'] = 0
 class HNoImg(H):
