@@ -242,10 +242,13 @@
         } catch (e) { logSafe('成品回传服务端失败（仅保留本地结果）：' + (e.message || e), 'warn'); }
       }
       // 提交工作流快照给服务端留档（不含客户端配置中的任何凭据；仅 ComfyUI 地址与模型名用于溯源）
-      try {
-        await api('/client/submit', { kind: 'image', prompt: pos, negative: neg, workflow: built.workflow, width: built.width, height: built.height, steps: built.steps, cfg: built.cfg, seed: built.seed, model: built.model, comfy_url: base(), client: 'cangqiong-web', result_file: uploaded });
-      } catch (e) { logSafe('工作流快照登记失败：' + (e.message || e), 'warn'); }
-      logSafe('本地 ComfyUI 生成完成：' + img.filename + (uploaded ? '（已回传服务端登记）' : ''), 'ok');
+      // 纯本地模式（uploadResult=false）：不上传成品也不登记快照，整个过程不向服务端发送任何生成数据
+      if (cfg.uploadResult) {
+        try {
+          await api('/client/submit', { kind: 'image', prompt: pos, negative: neg, workflow: built.workflow, width: built.width, height: built.height, steps: built.steps, cfg: built.cfg, seed: built.seed, model: built.model, comfy_url: base(), client: 'cangqiong-web', result_file: uploaded });
+        } catch (e) { logSafe('工作流快照登记失败：' + (e.message || e), 'warn'); }
+      }
+      logSafe('本地 ComfyUI 生成完成：' + img.filename + (uploaded ? '（已回传服务端登记）' : '（纯本地模式，未上传服务端）'), 'ok');
       toastSafe('生成完成（本地 ComfyUI）', 'ok');
       try { if (typeof setLiveProgress === 'function') setLiveProgress('✅ 本地 ComfyUI 生成完成', true); setTimeout(function () { try { setLiveProgress(''); } catch (e) {} }, 6000); } catch (e) {}
       return { ok: true, filename: img.filename, uploaded: uploaded, dataUrl: dataUrl };

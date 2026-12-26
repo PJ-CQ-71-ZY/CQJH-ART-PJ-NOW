@@ -106,6 +106,17 @@ function finish(out, errors) {
   const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
   check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
   check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- pure-local mode (uploadResult=false): no /client/result and no /client/submit ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = false; c.timeoutSec = 300; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  clientResult = null; clientSubmitted = null;
+  await page.fill('#pos', 'pure local test');
+  await page.click('#genBtn');
+  await page.waitForTimeout(4000);
+  const pureState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), img: !!document.querySelector('#stage img') }));
+  check('pure-local mode: result shown but nothing uploaded/registered', pureState.img === true && clientResult === null && clientSubmitted === null && /纯本地模式/.test(pureState.logs), { uploaded: clientResult, submitted: clientSubmitted, img: pureState.img });
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = true; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
