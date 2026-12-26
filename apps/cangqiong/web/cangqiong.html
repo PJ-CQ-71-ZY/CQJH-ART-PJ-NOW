@@ -6592,9 +6592,11 @@ function modelWorkflowFile(id, file){
       return { ok: true, filename: img.filename, uploaded: uploaded, dataUrl: dataUrl };
     } catch (e) {
       var msg = String(e && e.message || e);
-      logSafe('客户端 ComfyUI 生成失败：' + msg, 'err');
-      toastSafe('本地 ComfyUI 生成失败：' + msg, 'err');
-      try { if (typeof setLiveProgress === 'function') setLiveProgress('❌ 本地 ComfyUI 失败：' + msg, true); } catch (e2) {}
+      // 错误文案随执行位置变化：服务端执行模式不提示「本地 ComfyUI」，避免误导排查方向
+      var where = (cfg.clientExec === 'server') ? '服务端 ComfyUI' : '本地 ComfyUI';
+      logSafe('客户端管线（' + where + '）生成失败：' + msg, 'err');
+      toastSafe(where + ' 生成失败：' + msg, 'err');
+      try { if (typeof setLiveProgress === 'function') setLiveProgress('❌ ' + where + ' 失败：' + msg, true); } catch (e2) {}
     } finally { if (btn) btn.disabled = false; }
   }
 

@@ -308,7 +308,7 @@ function finish(out, errors) {
   await page.click('#genBtn');
   await page.waitForTimeout(3200);
   const errState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, disabled: document.getElementById('genBtn').disabled }));
-  check('ComfyUI execution error surfaces in log and progress, button restored', /ComfyUI 执行失败/.test(errState.logs) && /ComfyUI 执行失败/.test(errState.progress) && errState.disabled === false, { progress: errState.progress.slice(0, 60), disabled: errState.disabled });
+  check('ComfyUI execution error surfaces in log and progress (本地 ComfyUI), button restored', /ComfyUI 执行失败/.test(errState.logs) && /本地 ComfyUI 失败：ComfyUI 执行失败/.test(errState.progress) && errState.disabled === false, { progress: errState.progress.slice(0, 60), disabled: errState.disabled });
   check('ComfyUI execution error: nothing uploaded or registered', (global.__submitCount || 0) === beforeErr.submit && (global.__resultCount || 0) === beforeErr.result, { submitBefore: beforeErr.submit, submitAfter: global.__submitCount || 0, resultBefore: beforeErr.result, resultAfter: global.__resultCount || 0 });
   // (b) /view fails after history reports success
   global.__comfyErrKind = 'view';
@@ -332,6 +332,41 @@ function finish(out, errors) {
   await page.waitForTimeout(300);
   check('empty cfg field falls back to 7 on save', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg) === 7, await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg));
   await page.fill('#pipeCfg', '7');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
+  // ---- server execution place: bridge /client/gen returns 429 queue_full -> error surfaced in log/progress, button restored, no local /prompt ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  let genRouteMode = 'queue_full';
+  const genErrHandler = async route => {
+    if (genRouteMode === 'queue_full') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'queue_full', message: '队列已满（最多 5 个排队），请稍后再试' }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, cmd_id: 'cl-recovered-1' }) });
+  };
+  await page.route('**/client/gen', genErrHandler);
+  const beforeGenErr = { prompts: global.__promptCount || 0, submit: global.__submitCount || 0 };
+  await page.fill('#pos', 'server queue full test');
+  await page.click('#genBtn');
+  await page.waitForTimeout(1500);
+  const genErrState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, disabled: document.getElementById('genBtn').disabled }));
+  check('server exec mode: /client/gen queue_full error surfaced as 服务端 ComfyUI (not 本地) and button restored', /队列已满/.test(genErrState.logs) && /服务端 ComfyUI 失败：队列已满/.test(genErrState.progress) && !/本地 ComfyUI 失败/.test(genErrState.progress) && genErrState.disabled === false, { progress: genErrState.progress.slice(0, 80), disabled: genErrState.disabled });
+  check('server exec mode: queue_full sends no local /prompt and no /client/submit', (global.__promptCount || 0) === beforeGenErr.prompts && (global.__submitCount || 0) === beforeGenErr.submit, { promptsBefore: beforeGenErr.prompts, promptsAfter: global.__promptCount || 0, submitBefore: beforeGenErr.submit, submitAfter: global.__submitCount || 0 });
+  // recovery: next attempt succeeds and logs the cmd id
+  genRouteMode = 'ok';
+  await page.click('#genBtn');
+  await page.waitForTimeout(1200);
+  const genRecState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), disabled: document.getElementById('genBtn').disabled }));
+  check('server exec mode: retry after queue_full succeeds and logs cmd id', /已入队 cl-recovered-1/.test(genRecState.logs) && genRecState.disabled === false, genRecState.logs.slice(-90));
+  await page.unroute('**/client/gen', genErrHandler);
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'local');
   await page.evaluate(() => { document.getElementById('pipeSave').click(); });
   await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });

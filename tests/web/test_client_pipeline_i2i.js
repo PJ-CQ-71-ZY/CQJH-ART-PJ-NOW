@@ -71,7 +71,7 @@ function finish(out, errors) {
   global.__failUpload = false;
   await page.evaluate(() => clearInterval(window.__failTimer));
   const failState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: (window.__failProg || []).join(' | '), disabled: document.getElementById('genBtn').disabled }));
-  check('upload failure: error surfaced, button restored', /客户端 ComfyUI 生成失败/.test(failState.logs) && /disk full/.test(failState.logs) && /失败/.test(failState.progress) && failState.disabled === false, { progress: failState.progress.slice(0, 80), disabled: failState.disabled });
+  check('upload failure: error surfaced, button restored', /客户端管线（本地 ComfyUI）生成失败/.test(failState.logs) && /disk full/.test(failState.logs) && /本地 ComfyUI 失败：disk full/.test(failState.progress) && failState.disabled === false, { progress: failState.progress.slice(0, 80), disabled: failState.disabled });
   check('upload failure: no workflow posted and no server snapshot', global.__promptCount === 0 && submitted === null, { prompts: global.__promptCount, submitted: submitted !== null });
   await browser.close();
   finish(out, errors);
