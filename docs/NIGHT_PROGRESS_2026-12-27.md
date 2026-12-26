@@ -64,9 +64,12 @@ cd G:\codings\zy\cangqiong-source
 git branch --show-current                 # feature/client-comfyui-pipeline
 git log --oneline -25
 python tools/release/build_web.py --check
-# 本机 playwright 不在默认解析路径时：
-$env:PLAYWRIGHT_CORE = "C:\Users\Administrator\.dsh\profiles\desktop\node_modules\playwright-core"
-python tests/run_all.py
+# 测试依赖按当前用户目录自动探测（~/.dsh/.../playwright-core、%LOCALAPPDATA%/ms-playwright）；需要显式指定时：
+$env:PLAYWRIGHT_CORE = "<你的 node_modules\playwright-core 路径>"
+$env:CHROMIUM_EXE = "<你的 chrome-headless-shell.exe 路径>"   # 可选
+python tests/run_all.py                    # 全部 11 项 / 217 条断言
+python tests/run_all.py --skip-web         # 只跑 Python 侧（构建 + 桥接 + 插件 + e2e）
+python tests/run_all.py --only web         # 只跑浏览器测试
 ```
 
 ## 3.1 可移植性实测（2026-12-27 04:54 复验）
