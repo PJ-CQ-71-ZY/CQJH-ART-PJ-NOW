@@ -172,6 +172,29 @@ function finish(out, errors) {
   const stTxt = await page.textContent('#pipeStatus');
   check('connection failure hint mentions ComfyUI startup / CORS', /连接失败/.test(stTxt), stTxt);
   await page.click('.tabs .tab[data-tab="t2i"]'); await page.waitForTimeout(500);
+  // ---- queue-position progress: /queue reports pending ahead, then running; /history resolves after 5 polls ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.fill('#pos', 'queue progress test');
+  await page.evaluate(() => { window.__progSeen = []; if (window.__progTimer) clearInterval(window.__progTimer); window.__progTimer = setInterval(() => { const el = document.getElementById('liveProgress'); if (el && el.textContent) window.__progSeen.push(el.textContent); }, 250); });
+  let qh = 0, qq = 0;
+  await page.route('http://127.0.0.1:8188/**', async route => {
+    if (!global.__queueMode) return route.fallback();
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/prompt') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p-queue' }) });
+    if (p === '/history/p-queue') { qh++; if (qh <= 5) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ 'p-queue': { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'queued_0001.png', subfolder: '', type: 'output' }] } } } }) }); }
+    if (p === '/queue') { qq++; if (qq === 1) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ queue_running: [], queue_pending: [[1, 'other'], [2, 'p-queue']] }) }); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ queue_running: [[1, 'p-queue']], queue_pending: [] }) }); }
+    return route.fallback();
+  });
+  global.__queueMode = true;
+  await page.click('#genBtn');
+  await page.waitForFunction(() => !document.getElementById('genBtn').disabled && document.getElementById('meta').textContent.indexOf('queued_0001.png') >= 0, null, { timeout: 30000 });
+  global.__queueMode = false;
+  const progSeen = await page.evaluate(() => { clearInterval(window.__progTimer); return window.__progSeen.slice(); });
+  const progText = progSeen.join(' | ');
+  check('queue progress shows pending position ahead', /排队中（前面还有 1 个任务）/.test(progText), progText.slice(0, 200));
+  check('queue progress shows running state from /queue', /本地 ComfyUI 执行中/.test(progText), progText.slice(0, 260));
+  check('queue scenario still completes and shows image', await page.evaluate(() => ({ img: !!document.querySelector('#stage img'), meta: document.getElementById('meta').textContent })).then(s => s.img && /queued_0001.png/.test(s.meta)), 'queued_0001.png');
   // ---- timeout path: workflow never finishes -> waitForImage times out with configured seconds ----
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(600);
