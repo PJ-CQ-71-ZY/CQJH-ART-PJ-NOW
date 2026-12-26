@@ -72,7 +72,7 @@ python tests/run_all.py
 ## 3.1 可移植性实测（2026-12-27 04:54 复验）
 
 - 用 `python tools/release/source_export.py --out ../_work/portable-check3.zip` 打包（132 文件，约 20.7 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **196 条断言**通过（当时记录；之后新增本地 ComfyUI 错误路径测试，当前为 **200 条**）——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **196 条断言**通过（当时记录；之后又新增本地 ComfyUI 错误路径与设置页 cfg=0 保存测试，当前为 **202 条**，见下方测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
 - 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 - 测试的 Playwright/Chromium 探测已去硬编码：按当前用户目录（`~/.dsh/...`、`%LOCALAPPDATA%/ms-playwright` 等）自动推导，`tests/` 下无用户名或机器路径硬编码。
 
@@ -85,7 +85,7 @@ python tests/run_all.py
 
 ## 五、最终复核清单（2026-12-27 04:44）
 
-- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（最新提交见 `git log`，共 67 个提交，含变基后的 `4044296` 基础修复）
+- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（最新 `c90c226`，共 66 个提交，含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
 - [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 193 条断言 / 0 失败 / 0 跳过**（2026-12-27 04:44 全量）
 - [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1）
