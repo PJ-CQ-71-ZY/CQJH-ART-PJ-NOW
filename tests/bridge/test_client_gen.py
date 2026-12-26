@@ -143,6 +143,18 @@ finally:
 # 匿名用户调用 /stop 应被拒绝（403 forbidden），且不写入 stop 命令
 code, raw = call('/stop', 'POST', {}, token='testtok')
 check('/stop requires login (anon -> 403 forbidden)', code == 403 and b'forbidden' in raw, {'code': code, 'body': raw[:80]})
+# ---- /out delivers plugin-written receipts (gen_done with images) to the polling page ----
+bridge._append_out({'cmd_id': 'plugin-wf-1', 'kind': 'gen_progress', 'text': '已提交客户端工作流到 ComfyUI'})
+bridge._append_out({'cmd_id': 'plugin-wf-1', 'kind': 'gen_done', 'text': '客户端工作流完成', 'images': ['1798324588_out_0001.png']})
+code, raw = call('/out?since=0&cid=test-page-1')
+jo = json.loads(raw)
+kinds = [it.get('kind') for it in jo.get('items', [])]
+done_items = [it for it in jo.get('items', []) if it.get('kind') == 'gen_done']
+check('/out delivers plugin gen_done receipts with images', code == 200 and 'gen_progress' in kinds and any(it.get('cmd_id') == 'plugin-wf-1' and it.get('images') == ['1798324588_out_0001.png'] for it in done_items), {'kinds': kinds[-4:], 'done': done_items[-1] if done_items else None})
+code2, raw2 = call('/out?since=0&cid=test-page-2')
+jo2 = json.loads(raw2)
+check('/out is per-client: second client receives the same receipts independently', code2 == 200 and any(it.get('kind') == 'gen_done' and it.get('cmd_id') == 'plugin-wf-1' for it in jo2.get('items', [])), len(jo2.get('items', [])))
+
 srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
