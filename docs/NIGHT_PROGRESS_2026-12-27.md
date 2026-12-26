@@ -53,9 +53,9 @@
 | `tests/bridge/test_client_gen.py` | 16 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
 | `tests/plugin/test_bridge_run_workflow.py` | 23 | 成功、执行失败、连接失败、空工作流、取消、`/prompt` 返回 error（回执带 ComfyUI 错误消息与详情）、响应缺少 prompt_id、`/view` 下载失败、`/view` 返回非图片内容（拒绝落盘并回执错误）、无输出图片、状态清理 |
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
-| `tests/plugin/test_bridge_handle_gen.py` | 8 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
+| `tests/plugin/test_bridge_handle_gen.py` | 11 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 28 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令、真实设置页执行位置下拉切换与徽标联动 | 28 |
-| **合计** | **219** | **11 项全过（2026-12-27 06:26 最后一次全量）** |
+| **合计** | **222** | **11 项全过（2026-12-27 06:31 最后一次全量）** |
 
 ## 三、怎么复核
 
@@ -67,7 +67,7 @@ python tools/release/build_web.py --check
 # 测试依赖按当前用户目录自动探测（~/.dsh/.../playwright-core、%LOCALAPPDATA%/ms-playwright）；需要显式指定时：
 $env:PLAYWRIGHT_CORE = "<你的 node_modules\playwright-core 路径>"
 $env:CHROMIUM_EXE = "<你的 chrome-headless-shell.exe 路径>"   # 可选
-python tests/run_all.py                    # 全部 11 项 / 219 条断言
+python tests/run_all.py                    # 全部 11 项 / 222 条断言
 python tests/run_all.py --skip-web         # 只跑 Python 侧（构建 + 桥接 + 插件 + e2e）
 python tests/run_all.py --only web         # 只跑浏览器测试
 ```

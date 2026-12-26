@@ -53,6 +53,8 @@ class Fake:
         self._client_queue = []
         self.created = []
         self.queue_emits = 0
+        self._stop_ids = set()
+        self._running_cmd = ''
         self.config = {}
 
     def _bridge_emit(self, payload):
@@ -107,6 +109,21 @@ check("duplicate cmd_id processed only once", len(f1.created) == 1 and len(f2.cr
 emitted.clear()
 f = run_handle({"id": "h-cache-1", "kind": "gen", "text": "cache test"})
 check("gen clears bridge:tf prompt caches, keeps others", "bridge:tf" not in f._last_final and "bridge:tf" not in f._last_gen and f._last_final.get("other") == "keep", {"final": f._last_final, "gen": f._last_gen})
+
+# 6. stop command: clears queued entries (each gets gen_error 已取消) and marks running command in _stop_ids
+emitted.clear()
+f = Fake()
+f._client_queue = [{"cmd_id": "q1", "seq": 1}, {"cmd_id": "q2", "seq": 2}]
+f._running_cmd = "run-1"
+f = run_handle({"id": "h-stop-1", "kind": "stop"}, fake=f)
+cancelled = [e for e in emitted if e.get("kind") == "gen_error" and "已取消" in str(e.get("text", ""))]
+check("stop command clears queue and cancels every queued entry", f._client_queue == [] and len(cancelled) == 2 and {e["cmd_id"] for e in cancelled} == {"q1", "q2"}, emitted)
+check("stop command marks running command in _stop_ids", "run-1" in f._stop_ids and f.queue_emits >= 1, {"stop_ids": sorted(f._stop_ids), "queue_emits": f.queue_emits})
+# 7. stop with nothing running: queue cleared, _stop_ids stays empty, no cancellation emitted
+emitted.clear()
+f = Fake()
+f = run_handle({"id": "h-stop-2", "kind": "stop"}, fake=f)
+check("stop when idle: no cancellation emitted, nothing added to _stop_ids", emitted == [] and f._stop_ids == set() and f._client_queue == [], emitted)
 
 print("ALL OK" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)
