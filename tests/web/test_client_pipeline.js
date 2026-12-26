@@ -32,6 +32,7 @@ function finish(out, errors) {
       if (p === '/system_stats') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ system: { comfyui_version: '0.3.test', os: 'nt' } }) });
       if (p === '/object_info/CheckpointLoaderSimple') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['dream.safetensors', 'other.safetensors']] } } } }) });
       if (p === '/prompt') { global.__promptCount = (global.__promptCount || 0) + 1; comfyPromptPosted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p1' }) }); }
+      if (p === '/upload/image') { global.__uploadCount = (global.__uploadCount || 0) + 1; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"name":"cangqiong_ref_1.png","subfolder":"","type":"input"}' }); }
       if (p === '/interrupt') { global.__interrupted = (global.__interrupted || 0) + 1; return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
       if (p === '/queue') { global.__queueCleared = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
       if (p === '/history/p1') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'cangqiong_client_00001_.png', subfolder: '', type: 'output' }] } } } }) });
@@ -41,7 +42,7 @@ function finish(out, errors) {
     if (u.startsWith('http://127.0.0.1:1211') || u.startsWith('https://longjiang.cqjh-art-lj.top')) {
       const p = new URL(u).pathname;
       if (p === '/gen') { serverGenCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"x"}' }); }
-      if (p === '/client/gen') { global.__clientGenPosted = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"cl-test123"}' }); }
+      if (p === '/client/gen') { global.__clientGenCount = (global.__clientGenCount || 0) + 1; global.__clientGenPosted = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"cl-test123"}' }); }
       if (p === '/client/submit') { global.__submitCount = (global.__submitCount || 0) + 1; clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
       if (p === '/client/result') { global.__resultCount = (global.__resultCount || 0) + 1; clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
       if (p === '/out') global.__outCount = (global.__outCount || 0) + 1;
@@ -217,6 +218,33 @@ function finish(out, errors) {
   await page.evaluate(() => { document.getElementById('pipeSave').click(); });
   await page.waitForTimeout(300);
   check('clientExec restored to local', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec) === 'local', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).clientExec));
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
+  // ---- i2i tab with reference image while execution place = server: warn, no local /upload/image, no /client/gen ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('i2i'); } catch (e) {} });
+  await page.waitForTimeout(600);
+  const pngBuf2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.setInputFiles('#fileInput', { name: 'ref2.png', mimeType: 'image/png', buffer: pngBuf2 });
+  await page.waitForTimeout(800);
+  const beforeI2iSrv = { prompts: global.__promptCount || 0, clientGen: (global.__clientGenCount || 0), upload: (global.__uploadCount || 0) };
+  global.__clientGenPosted = null;
+  await page.fill('#pos', 'i2i in server mode should warn');
+  await page.click('#genBtn');
+  await page.waitForTimeout(1500);
+  const i2iSrvState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), disabled: document.getElementById('genBtn').disabled }));
+  check('server exec mode + i2i reference warns clearly instead of uploading locally', /服务端执行模式暂不支持图生图/.test(i2iSrvState.logs) && i2iSrvState.disabled === false, { log: i2iSrvState.logs.slice(-110), disabled: i2iSrvState.disabled });
+  check('server exec mode + i2i reference sends nothing: no /upload/image, no /client/gen, no /prompt', (global.__uploadCount || 0) === beforeI2iSrv.upload && global.__clientGenPosted === null && (global.__promptCount || 0) === beforeI2iSrv.prompts, { uploadBefore: beforeI2iSrv.upload, uploadAfter: global.__uploadCount || 0, clientGenPosted: global.__clientGenPosted !== null, promptsBefore: beforeI2iSrv.prompts, promptsAfter: global.__promptCount || 0 });
+  // restore: clear reference and execution place
+  await page.evaluate(() => { try { i2iImage = null; } catch (e) {} try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
