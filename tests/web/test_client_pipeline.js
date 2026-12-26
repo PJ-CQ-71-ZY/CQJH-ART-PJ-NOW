@@ -186,6 +186,18 @@ function finish(out, errors) {
   const stTxt = await page.textContent('#pipeStatus');
   check('connection failure hint mentions ComfyUI startup / CORS', /连接失败/.test(stTxt), stTxt);
   await page.click('.tabs .tab[data-tab="t2i"]'); await page.waitForTimeout(500);
+  // ---- redirect hardening: a 302 from /system_stats is not followed; pingComfy reports a clean failure ----
+  let redirectFollowed = false;
+  await page.route('http://127.0.0.1:8188/system_stats', async route => {
+    if (global.__redirectMode) return route.fulfill({ status: 302, headers: { Location: 'http://127.0.0.1:8188/evil-target' }, body: '' });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"system":{"comfyui_version":"0.3.test"}}' });
+  });
+  await page.route('http://127.0.0.1:8188/evil-target', async route => { redirectFollowed = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  global.__redirectMode = true;
+  const pingRedir = await page.evaluate(async () => { try { return await window.CQClientPipeline.pingComfy(); } catch (e) { return { threw: String(e && e.message || e) }; } });
+  global.__redirectMode = false;
+  check('redirected ComfyUI response is not followed (pingComfy fails cleanly)', pingRedir && pingRedir.ok === false && redirectFollowed === false && typeof pingRedir.error === 'string', { ok: pingRedir && pingRedir.ok, followed: redirectFollowed, error: (pingRedir && pingRedir.error || '').slice(0, 60) });
+  check('after redirect scenario normal ping still works', (await page.evaluate(async () => await window.CQClientPipeline.pingComfy())).ok === true, 'recovered');
   // ---- settings shows server capability hint from /ui.client_pipeline ----
   await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(800);
   const caps = await page.textContent('#pipeServerCaps');
