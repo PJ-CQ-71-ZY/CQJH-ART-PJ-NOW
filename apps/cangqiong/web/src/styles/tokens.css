@@ -1,0 +1,261 @@
+/* ============================================================
+   设计令牌（Design Tokens）
+   - :root                深色主题「终源黑」（默认）
+   - [data-theme="lihua"] 浅色主题「樱粉白」
+   组件样式一律引用变量，主题切换只改令牌，不使用强制优先级覆盖。
+   ============================================================ */
+:root{
+  color-scheme: dark;
+
+  /* 品牌与语义色 */
+  --accent:#3fd0c9;
+  --accent2:#1f6f78;
+  --accent-rgb:63,208,201;
+  --ok:#3fd0c9;
+  --warn:#e3b341;
+  --err:#e5534b;
+  --radius:10px;
+
+  /* 文字：正文 / 次要 / 占位（在深色底上对比度 >= 4.5:1） */
+  --txt:#dbe6ee;
+  --sub:#93a7b8;
+  --placeholder:#7f93a5;
+
+  /* 表面与线条 */
+  --bg:#0f1418;
+  --bg-body:#0b1014;
+  --line:#26323d;
+  --line-soft:rgba(38,50,61,.6);
+  --panel:rgba(18,24,30,var(--card-alpha));
+  --panel2:rgba(26,34,42,var(--card-alpha));
+  --panel-solid:#121a21;
+  --panel-border:var(--line);
+  --panel-shadow:none;
+  --rail-bg:rgba(14,19,24,calc(var(--card-alpha) + .25));
+  --topbar-bg:rgba(12,17,22,calc(var(--card-alpha) + .45));
+  --topbar-border:var(--line);
+  --modal-backdrop:rgba(6,10,14,.82);
+
+  /* 表单控件 */
+  --field-bg:rgba(26,34,42,calc(var(--card-alpha) + .30));
+  --field-bg-solid:rgba(26,34,42,.9);
+  --field-border:var(--line);
+  --field-radius:8px;
+
+  /* 按钮 */
+  --btn-primary-bg:var(--accent2);
+  --btn-primary-fg:#eafffd;
+  --btn-ghost-bg:rgba(26,34,42,.85);
+  --btn-ghost-fg:var(--txt);
+  --btn-ghost-border:var(--line);
+  --btn-white-bg:#c9d3da;
+  --btn-white-fg:#0f161a;
+  --btn-white-border:#aebac2;
+  --btn-danger-bg:#b3261e;
+  --btn-danger-fg:#fff;
+
+  /* 标签栏与图标 */
+  --tab-fg:var(--sub);
+  --tab-active-bg:#f2f7ff;
+  --tab-active-fg:#101418;
+  --tab-active-shadow:inset 0 0 0 1px rgba(255,255,255,.6), 0 2px 10px rgba(0,0,0,.35);
+  --tab-ico-bg:transparent;
+  --tab-ico-filter:brightness(0) invert(1);
+  --tab-ico-opacity:.88;
+  --tab-ico-active-bg:#fff;
+  --tab-ico-active-padding:3px;
+  --tab-ico-active-shadow:0 0 0 1px rgba(0,0,0,.10);
+  --brand-ico-filter:none;
+
+  /* 选择轨 */
+  --rail-btn-bg:rgba(26,34,42,.9);
+  --rail-btn-hover-bg:rgba(32,44,54,.95);
+  --rail-btn-sel-border:var(--accent);
+  --rail-btn-sel-shadow:inset 0 0 0 1px rgba(63,208,201,.35);
+  --rail-btn-no-bg:rgba(var(--accent-rgb),.12);
+  --rail-btn-no-fg:var(--accent);
+  --scroll-thumb:#2a3742;
+
+  /* 预览与日志 */
+  --stage-bg:transparent;
+  --stage-border:var(--line);
+  --gallery-bg:rgba(14,19,24,.5);
+  --log-foot-bg:rgba(14,19,24,.35);
+  --media-log-bg:rgba(8,13,17,.28);
+
+  /* 开场页 */
+  --intro-bg:#080c10;
+  --intro-title:#eafcff;
+  --intro-title-shadow:0 0 28px rgba(63,208,201,.45);
+  --intro-sub:#9fc6cf;
+  --start-btn-bg:linear-gradient(135deg,rgba(63,208,201,.95),rgba(31,111,120,.95));
+  --start-btn-fg:#062024;
+  --start-btn-shadow:0 10px 34px rgba(63,208,201,.35);
+  --intro-layer-opacity:1;
+  --intro-layer-filter:none;
+  --intro-backdrop:none;
+
+  /* 浮层、表格、其它组件 */
+  --auth-tab-active-bg:rgba(31,111,120,.25);
+  --dropzone-bg:rgba(20,27,34,.5);
+  --dropzone-hover-bg:rgba(31,111,120,.18);
+  --chip-bg:rgba(26,34,42,.7);
+  --chip-on-bg:rgba(var(--accent-rgb),.10);
+  --table-th-bg:transparent;
+  --table-th-fg:var(--sub);
+  --table-th-border:var(--line);
+  --select-bg:rgba(31,111,120,.32);
+  --select-option-bg:#16222b;
+  --author-bg:var(--panel2);
+  --toast-bg:rgba(18,24,30,.96);
+  --toast-fg:var(--txt);
+  --toast-shadow:0 8px 24px rgba(0,0,0,.35);
+  --dialog-bg:rgba(14,20,26,.96);
+  --list-item-bg:rgba(26,34,42,calc(var(--card-alpha) + .25));
+  --list-item-hover-bg:rgba(31,111,120,.18);
+  --review-card-bg:rgba(13,26,40,.86);
+  --review-card-border:#1c344a;
+  --review-title:#eaf5ff;
+  --review-desc:#9eb7cc;
+  --review-muted:#8aa3ba;
+  --plan-stat-bg:rgba(26,34,42,.55);
+  --plan-view-bg:rgba(10,14,20,.7);
+  --plan-bar-bg:rgba(14,19,24,.6);
+  --plan-input-bg:rgba(20,28,36,.85);
+  --rank-no-bg:rgba(var(--accent-rgb),.14);
+  --chat-peer-bg:rgba(255,255,255,.05);
+  --chat-me-bg:rgba(var(--accent-rgb),.16);
+  --chat-me-border:rgba(var(--accent-rgb),.45);
+  --chat-contact-bg:rgba(255,255,255,.04);
+  --scroll-soft:rgba(255,255,255,.28);
+  --brand-title:#dbe6ee;
+
+  /* 由脚本动态设置的观感参数 */
+  --bg-alpha:0.15;
+  --card-alpha:0.30;
+  --text-alpha-pct:100%;
+  --user-font-color:#ffffff;
+
+  /* 字体与字号 */
+  --font-sans:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,Consolas,monospace;
+  --fs-xs:12px;
+  --fs-sm:13px;
+  --fs-md:14px;
+}
+
+/* ---------- 主题：梨花（樱粉白） ---------- */
+html[data-theme="lihua"]{
+  color-scheme: light;
+
+  --accent:#cf617c;
+  --accent2:#b64a68;
+  --accent-rgb:207,97,124;
+  --ok:#2e9d6a;
+  --warn:#a86a12;
+  --err:#c0394b;
+
+  --txt:#3f3444;
+  --sub:#74697c;
+  --placeholder:#9a8e96;
+
+  --bg:#f6efec;
+  --bg-body:#f6efec;
+  --line:#eadfe0;
+  --line-soft:#efe3e5;
+  --panel:rgba(255,253,251,var(--card-alpha));
+  --panel2:rgba(251,241,240,var(--card-alpha));
+  --panel-solid:#fffdfb;
+  --panel-border:#eadfe0;
+  --panel-shadow:0 10px 32px rgba(65,39,51,.07);
+  --rail-bg:rgba(255,253,251,.92);
+  --topbar-bg:rgba(255,252,249,.86);
+  --topbar-border:rgba(221,203,206,.75);
+  --modal-backdrop:rgba(60,40,50,.35);
+
+  --field-bg:#fffdfc;
+  --field-bg-solid:#fffdfc;
+  --field-border:#e5d8db;
+
+  --btn-primary-bg:linear-gradient(135deg,#dc718e,#bd4d70);
+  --btn-primary-fg:#fff;
+  --btn-ghost-bg:#fffdfc;
+  --btn-ghost-fg:#6b5261;
+  --btn-ghost-border:#eadfe0;
+  --btn-white-bg:#fff;
+  --btn-white-fg:#513a4b;
+  --btn-white-border:#eadfe0;
+  --btn-danger-bg:#c95362;
+  --btn-danger-fg:#fff;
+
+  --tab-fg:#776773;
+  --tab-active-bg:#fff;
+  --tab-active-fg:#0b0f13;
+  --tab-active-shadow:0 2px 10px rgba(140,70,95,.16);
+  --tab-ico-bg:#fff;
+  --tab-ico-filter:none;
+  --tab-ico-opacity:.78;
+  --tab-ico-active-bg:#fff;
+  --tab-ico-active-padding:3px;
+  --tab-ico-active-shadow:0 0 0 1px rgba(0,0,0,.10);
+  --brand-ico-filter:none;
+
+  --rail-btn-bg:#fffdfb;
+  --rail-btn-hover-bg:#fff7f8;
+  --rail-btn-sel-border:#d67993;
+  --rail-btn-sel-shadow:inset 0 0 0 1px rgba(207,97,124,.28);
+  --rail-btn-no-bg:rgba(207,97,124,.12);
+  --rail-btn-no-fg:#c55876;
+  --scroll-thumb:#e0cbd2;
+
+  --stage-bg:radial-gradient(ellipse at 50% 20%,#fffdfb,#fbf3f3 60%,#f6eef0);
+  --stage-border:#eee1e4;
+  --gallery-bg:rgba(251,241,240,.72);
+  --log-foot-bg:#fbf1f0;
+  --media-log-bg:rgba(255,253,251,.6);
+
+  --intro-bg:linear-gradient(150deg,#fdf8f5,#f6e9ee 55%,#edf1eb);
+  --intro-title:#8a4560;
+  --intro-title-shadow:0 0 28px rgba(214,120,146,.25);
+  --intro-sub:#8d6b7b;
+  --start-btn-bg:linear-gradient(135deg,#dc718e,#bd4d70);
+  --start-btn-fg:#fff;
+  --start-btn-shadow:0 9px 22px rgba(188,76,110,.28);
+  --intro-layer-opacity:.16;
+  --intro-layer-filter:saturate(.55) brightness(1.5);
+  --intro-backdrop:radial-gradient(900px 480px at 8% -8%,rgba(248,217,223,.95),transparent 62%),radial-gradient(760px 500px at 100% 0%,rgba(229,239,233,.95),transparent 60%),linear-gradient(160deg,#faf4f0,#f4ecef 55%,#f1eee9);
+
+  --auth-tab-active-bg:rgba(207,97,124,.14);
+  --dropzone-bg:linear-gradient(145deg,#fdf8f8,#fbf4ef);
+  --dropzone-hover-bg:#fff7f8;
+  --chip-bg:#fffdfc;
+  --chip-on-bg:rgba(207,97,124,.10);
+  --table-th-bg:#fbf1f0;
+  --table-th-fg:#8a6277;
+  --table-th-border:#eadfe0;
+  --select-bg:#fffdfc;
+  --select-option-bg:#fffdfc;
+  --author-bg:#fbf1f0;
+  --toast-bg:#fffdfb;
+  --toast-fg:#3f3444;
+  --toast-shadow:0 8px 24px rgba(65,39,51,.18);
+  --dialog-bg:#fffdfb;
+  --list-item-bg:#fffdfb;
+  --list-item-hover-bg:#fff7f8;
+  --review-card-bg:#fffdfb;
+  --review-card-border:#eadfe0;
+  --review-title:#3f3444;
+  --review-desc:#6f6278;
+  --review-muted:#817888;
+  --plan-stat-bg:#fbf1f0;
+  --plan-view-bg:#fbf1f0;
+  --plan-bar-bg:#fbf1f0;
+  --plan-input-bg:#fffdfc;
+  --rank-no-bg:rgba(207,97,124,.14);
+  --chat-peer-bg:#fffdfb;
+  --chat-me-bg:rgba(207,97,124,.14);
+  --chat-me-border:rgba(207,97,124,.45);
+  --chat-contact-bg:#fffdfb;
+  --scroll-soft:rgba(140,90,110,.25);
+  --brand-title:#433143;
+}

@@ -1,6 +1,6 @@
 # 苍穹小站 项目源码包
 
-整理时间：2026-12-26 22:00:02
+整理时间：2026-12-26 23:50:19
 
 本仓库只包含白名单源码与运行所需的小型静态资源，便于接手开发/继续整理。
 不包含以下内容：
@@ -9,14 +9,16 @@
 - 运行数据（D:\LongJiang\state、D:\LongJiang\outputs）、用户上传文件
 - 模型权重文件（safetensors/gguf 等）
 - 历史 .bak 备份与 __pycache__
+- 前端源码不内嵌的运行时占位符（__TOKEN__ 等），由桌面端/桥接服务在运行时注入
 
 目录结构：
-- apps/cangqiong/                 桌面端 app.py、spec、web 前端与图层资源
+- apps/cangqiong/                 桌面端 app.py、spec、web/cangqiong.html（构建产物）与图层资源
+- apps/cangqiong/web/src/          前端模块化源码：index.html 入口 + styles/ + js/ + core/ + features/ + i18n/ + assets/icons/
 - apps/lihua/                     独立“梨花”本地绘图工具（文生图/图生图）
 - services/tf_bridge/             本地桥接服务、网页端、plan3d 静态资源
 - plugins/astrbot_plugin_SDGen/   AstrBot 绘图插件
 - libs/                           公共模块 cq_crypto.py、quchu.py、png_prompt_to_json.py
-- tools/release/                  打包/发布脚本 source_export.py、build_release.ps1、prepackage_check.ps1
+- tools/release/                  打包/发布脚本：build_web.py（前端构建）、source_export.py、build_release.ps1、prepackage_check.ps1
 - scripts/                        桌面 转换.bat、去除.bat
 - source_manifest.txt             本清单（仓库内全部文件的相对路径）
 
@@ -24,4 +26,8 @@
 - libs/ 与 services/tf_bridge/ 由脚本按相对路径定位，桥接与插件的导入不依赖仓库所在盘符。
 - 运行时数据目录（D:\LongJiang\state、D:\LongJiang\outputs 等）仍是原机器的绝对路径，
   换机器部署时需要按实际环境调整。
+- 修改前端：编辑 apps/cangqiong/web/src/ 下的模块化源码，然后运行 python tools/release/build_web.py
+  重新生成 apps/cangqiong/web/cangqiong.html；该产物同时被桌面端与桥接服务 /cangqiong 使用（桥接服务不再保存副本）。
+- 主题：styles/tokens.css 中的 :root 与 [data-theme=lihua] 两套设计令牌，组件样式只引用变量，不使用强制优先级覆盖。
+- 交互：所有事件通过 data-action / data-action-change 等属性 + js/actions-registry.js 声明式注册，模板中不拼接内联事件代码。
 - 重新打包：python tools/release/source_export.py

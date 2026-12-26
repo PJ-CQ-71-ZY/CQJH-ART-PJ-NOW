@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>苍穹小站 · 绘忆</title>
+<!-- 样式源码见 styles/；发布构建时由 tools/release/build_web.py 内联为单文件 -->
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/features.css">
+<link rel="stylesheet" href="styles/decor.css">
+<link rel="stylesheet" href="styles/responsive.css">
+<script src="core/theme-boot.js"></script>
+</head>
+<body class="app-hidden">
+<div id="intro">
+  <div class="layer c5" style="background-image:url('__L4__')"></div>
+  <div class="layer c4" style="background-image:url('__L3__')"></div>
+  <div class="layer c3" style="background-image:url('__L2__')"></div>
+  <div class="layer c2" style="background-image:url('__L1__')"></div>
+  <div class="layer c1 wheat" style="background-image:url('__L5__')"></div>
+  <div class="layer brandline"><h1 id="introTitle">__TITLE__</h1></div>
+  <button type="button" id="startBtn">开始创作</button>
+</div>
+
+<div class="topbar">
+  <div class="brand" id="brandHome" title="点击重播开场"><img class="brand-ico" alt="" src="__ICON:brand__"><span id="brandTitle">__TITLE__</span></div>
+  <div class="tabs" role="tablist" aria-label="工作区导航">
+    <button type="button" class="tab" role="tab" aria-selected="true" data-tab="t2i" id="tabT2i" aria-controls="mainLayout"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-t2i__">文生图</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="i2i" aria-controls="mainLayout"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-i2i__">图生图</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="video" aria-controls="videoPane"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-video__">视频</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="music" aria-controls="musicPane"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-music__">音乐</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="settings" aria-controls="settingsPane"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-settings__">设置</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="chat" id="tabChat" aria-controls="chatPage"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-chat__">聊天</button>
+    <div class="nav-more" id="navMore">
+      <button type="button" class="btn ghost nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu">管理 <span class="caret" aria-hidden="true">▾</span></button>
+      <div class="nav-more-menu" id="navMoreMenu" role="menu" aria-label="管理">
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="plaza" id="tabPlaza"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-plaza__">好图广场</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="plan" id="tabPlan"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-plan__">落尘计划</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="terminal" id="tabTerminal"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-terminal__">落尘终端</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="review" id="tabReview" hidden><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-review__">审批大厅</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="traffic" id="tabTraffic" hidden><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-traffic__">流量大厅</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="audit" id="tabAudit" hidden><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-audit__">调用日志</button>
+        <button type="button" class="nav-more-item" role="menuitem" data-tab="users" id="tabUsers"><img class="tab-ico" alt="" aria-hidden="true" src="__ICON:tab-users__">人员名单</button>
+      </div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <span class="appver" id="appVer">__APP_VERSION__</span>
+  <div class="userchip" id="userChip"></div>
+  <button type="button" class="btn ghost" id="payBtn" style="display:none;padding:4px 10px;font-size:var(--fs-xs)">充值</button>
+  <button type="button" class="btn ghost" id="refreshBtn" data-action="refreshPage" style="padding:4px 10px;font-size:var(--fs-xs);margin-right:8px">刷新</button>
+  <button type="button" class="btn ghost" id="logoutBtn" style="padding:4px 10px;font-size:var(--fs-xs);margin-right:8px">退登</button>
+  <div class="hint" style="margin-left:12px" role="status" aria-live="polite"><span id="dot" class="dot" aria-hidden="true"></span><span id="conn">连接中…</span></div>
+</div>
+
+<div id="viewWrap">
+<div class="layout" id="mainLayout">
+  <!-- ============ 左：选择轨 ============ -->
+  <aside class="rail" id="rail"></aside>
+
+  <!-- ============ 右：提示词 / 控制 / 出图 ============ -->
+  <section class="right" id="rightPane">
+
+    <div class="panel" id="i2iBox" style="display:none">
+      <h3>图生图 · 参考图</h3>
+      <div id="dropZone" class="dropzone" role="button" tabindex="0" aria-label="选择或拖入参考图">
+        <div class="dz-hint">点击选择图片，或把图片拖到这里</div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
+      </div>
+      <div id="i2iPreview" class="i2i-preview" style="display:none">
+        <img id="i2iImg" alt="">
+        <div class="i2i-meta">
+          <span id="i2iName"></span>
+          <button type="button" class="btn ghost" id="i2iReplicate">尝试复原</button>
+          <button type="button" class="btn ghost" id="i2iClear">移除</button>
+        </div>
+      </div>
+      <div class="i2i-denoise">
+        <div class="lab"><span>重绘幅度</span><span id="denoiseVal">0.55</span></div>
+        <input type="range" id="denoise" min="0.1" max="1" step="0.05" value="0.55">
+        <div class="i2i-denoise-hint">越小越接近原图，越大改动越大</div>
+      </div>
+      <div style="margin-top:10px">
+        <button type="button" class="btn" id="i2iReplicateTop" data-action="i2iReplicate" style="width:100%;padding:9px 14px;font-size:13px">尝试复原</button>
+      </div>
+    </div>
+    <div class="panel" id="promptPanel">
+      <h3>正向提示词</h3>
+      <textarea id="pos" placeholder="描述你想画的画面，中文也可以"></textarea>
+      <h3 style="margin-top:10px">反向提示词</h3>
+      <textarea id="neg" placeholder="不想出现的内容"></textarea>
+    </div>
+
+    <div class="controls" id="controls">
+      <div class="cell">
+        <div class="lab">宽 × 高</div>
+        <div class="size-row">
+          <input id="w" type="number" value="768" min="256" max="2048" step="16" aria-label="宽度">
+          <span style="color:var(--sub)">×</span>
+          <input id="h" type="number" value="1024" min="256" max="2048" step="16" aria-label="高度">
+        </div>
+      </div>
+      <div class="cell">
+        <div class="lab">种子</div>
+        <div class="seed-row">
+          <input id="seed" type="text" placeholder="留空随机" aria-label="随机种子">
+          <button type="button" class="btn ghost" id="randSeed" title="随机种子" aria-label="随机生成种子">🎲</button>
+        </div>
+      </div>
+      <div class="cell">
+        <div class="lab">选项</div>
+        <div class="llm-row"><input type="checkbox" id="llmSw" checked><label for="llmSw">LLM 自然语言转译</label></div>
+      </div>
+      <div class="cell">
+        <div class="lab"><label for="stepRange">步数</label> <span id="stepVal">8</span></div>
+        <input id="stepRange" type="range" min="4" max="40" step="1" value="8" style="width:100%">
+      </div>
+      <div class="cell">
+        <div class="lab"><label for="levelRange">画质档位</label> <span id="levelVal">3</span></div>
+        <input id="levelRange" type="range" min="1" max="3" step="1" value="3" style="width:100%">
+      </div>
+    </div>
+    <div class="gen-actions" role="group" aria-label="生成操作">
+      <button type="button" class="btn gen-primary" id="genBtn">生成图像</button>
+      <button type="button" class="btn gen-danger" id="stopBtn" style="display:none" title="中断当前生成并清空队列">应急停堆</button>
+      <span class="gen-spacer"></span>
+      <button type="button" class="btn ghost gen-more" id="progBtn">进度查询</button>
+      <button type="button" class="btn ghost gen-more" id="clearBtn">清空日志</button>
+    </div>
+
+    <div class="preview" aria-label="作品预览">
+      <div id="liveProgress" style="display:none" role="status" aria-live="polite"></div>
+      <div class="preview-head"><span>预览</span><span class="spacer"></span><span id="meta"></span></div>
+      <div class="stage" id="stage"><div class="placeholder">还没有作品<br>左侧选好类别与模型，点「生成图像」</div></div>
+      <div class="gallery" id="gallery" aria-label="历史作品"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 设置页 -->
+<div class="panel settings" id="settingsPane" style="display:none">
+  <h3 id="languageHead">语言</h3>
+  <div class="row"><select id="langSel" aria-label="语言" style="flex:1;background:rgba(26,34,42,.7);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+    <option value="zh-CN">简体中文</option>
+    <option value="zh-TW">繁體中文</option>
+    <option value="ja">日本語</option>
+    <option value="en">English</option>
+    <option value="ko">한국어</option>
+  </select></div>
+  <h3>外观</h3>
+  <div class="row"><label>背景透明度</label>
+    <input id="alphaRange" type="range" min="0" max="100" step="1" value="15">
+    <input id="alphaNum" type="number" min="0" max="100" step="1" value="15" style="width:74px">
+    <span style="color:var(--sub)">%</span>
+  </div>
+  <div class="row"><label>卡片不透明度</label>
+    <input id="cardRange" type="range" min="0" max="100" step="1" value="30">
+    <input id="cardNum" type="number" min="0" max="100" step="1" value="30" style="width:74px">
+    <span style="color:var(--sub)">%</span>
+  </div>
+  <div class="row"><label>文字不透明度</label>
+    <input id="textRange" type="range" min="0" max="100" step="1" value="100">
+    <input id="textNum" type="number" min="0" max="100" step="1" value="100" style="width:74px">
+    <span style="color:var(--sub)">%</span>
+  </div>
+  <div class="row font-color-row"><label>字体颜色</label>
+    <div class="fontpick">
+      <div class="fontpick-bar" id="fontColorBar">
+        <canvas id="fontColorCanvas"></canvas>
+        <span class="fontpick-dot" id="fontColorDot"></span>
+      </div>
+      <div class="fontpick-meta">
+        <span class="fontpick-swatch" id="fontColorSwatch"></span>
+        <span id="fontColorHex">#FFFFFF</span><span class="fontpick-rgb" style="display:inline-flex;align-items:center;gap:3px;font-size:var(--fs-xs);color:var(--sub)">R<input id="fontColorR" type="number" min="0" max="255" value="255" data-action-change="fontColorRGB" style="width:46px;padding:2px 4px;border-radius:6px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);font-size:var(--fs-xs)">G<input id="fontColorG" type="number" min="0" max="255" value="255" data-action-change="fontColorRGB" style="width:46px;padding:2px 4px;border-radius:6px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);font-size:var(--fs-xs)">B<input id="fontColorB" type="number" min="0" max="255" value="255" data-action-change="fontColorRGB" style="width:46px;padding:2px 4px;border-radius:6px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);font-size:var(--fs-xs)"></span>
+        <span style="color:var(--sub)">顶部白 · 中间全色 · 底部黑</span>
+      </div>
+    </div>
+  </div>
+  <div class="row appearance-actions"><label></label>
+    <button type="button" class="btn" id="saveAppearance">保存</button>
+    <button type="button" class="btn ghost" id="resetAlpha">恢复默认（背景 15% / 卡片 30% / 文字 100% / 颜色 白色）</button>
+  </div>
+  <div class="hint" style="color:var(--sub);font-size:var(--fs-xs)">0% = 最透明，100% = 最实</div>
+
+
+  <h3 style="margin-top:18px" id="customHead">自定义</h3>
+  <div class="row" id="rowTitle"><label>开始标题</label>
+    <input id="titleInput" type="text" maxlength="30" style="flex:1;background:rgba(26,34,42,calc(var(--card-alpha) + .30));
+           color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 9px">
+    <button type="button" class="btn ghost" id="saveTitle">保存</button>
+  </div>
+  <div class="row" id="rowTheme"><label>主题</label>
+    <select id="themeSel" style="background:rgba(26,34,42,.7);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+      <option value="default">终源黑</option>
+      <option value="lihua">樱粉白</option>
+    </select>
+  </div>
+  <div class="row" id="rowCover"><label>封面图</label>
+    <button type="button" class="btn ghost" id="pickCover">选择图片</button>
+    <span id="coverName" style="color:var(--sub);font-size:var(--fs-xs)">当前：默认麦田</span>
+  </div>
+  <div class="row" id="rowIntroAnim"><label>开场动画</label>
+    <select id="introAnimSel" style="background:rgba(26,34,42,.7);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+      <option value="1">动画1 · 图层滑出</option>
+      <option value="2">动画2 · 三色转场</option>
+    </select>
+  </div>
+  <div class="row" id="rowBg"><label>底层背景</label>
+    <button type="button" class="btn ghost" id="pickBg">选择图片</button>
+    <span id="bgName" style="color:var(--sub);font-size:var(--fs-xs)">当前：默认miku</span>
+  </div>
+
+  <h3 style="margin-top:18px">个人资料</h3>
+  <div class="row"><label>头像</label>
+    <button type="button" class="btn ghost" id="avatarPick">选择头像</button>
+    <img id="avatarPreview" class="settings-avatar" alt="">
+    <input type="file" id="avatarFile" accept="image/*" style="display:none">
+    <span id="avatarMsg" style="color:var(--sub);font-size:var(--fs-xs)"></span>
+  </div>
+<h3 style="margin-top:18px">联系作者</h3>
+  <div class="author">
+    <img class="av" src="__CONTACT_AVATAR__" alt="" style="object-fit:cover;border-radius:12px">
+    <div>
+      <div style="font-weight:600">联系作者</div>
+      <div style="color:var(--sub);font-size:var(--fs-xs);margin-top:2px">TouchFish：zhouye　QQ:3589697324</div>
+    </div>
+    <div class="spacer"></div>
+    <button type="button" class="btn ghost" id="copyContact">复制</button>
+  </div>
+
+  <h3 style="margin-top:18px">个人空间</h3>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+    <div class="hint" style="color:var(--sub);font-size:var(--fs-xs);flex:1">这里只显示你自己发布的作品</div>
+    <button type="button" class="btn ghost" id="myPlazaRefresh" style="font-size:var(--fs-xs);padding:4px 10px">刷新</button>
+    <button type="button" class="btn" id="myPlazaUpload" style="font-size:var(--fs-xs);padding:5px 10px">分享作品</button>
+  </div>
+  <div id="myPlazaGrid" class="plaza-grid"></div>
+</div>
+
+
+
+<div class="page" id="rankPage">
+  <h2 style="display:flex;align-items:center;gap:10px">模型质量排行
+    <span class="spacer" style="flex:1"></span>
+    <button type="button" class="btn ghost" data-action="closeRankEdit" style="font-size:var(--fs-xs);padding:4px 10px">返回</button>
+  </h2>
+  <div id="rankList"></div>
+</div>
+<div class="page" id="modelRankPage">
+  <h2 style="display:flex;align-items:center;gap:10px">模型质量排行 <span id="modelRankCase" style="font-size:13px;color:var(--sub)"></span>
+    <span class="spacer" style="flex:1"></span>
+    <button type="button" class="btn ghost" id="rankAddBtn" data-action="rankAddPlugin" style="display:none;font-size:var(--fs-xs);padding:4px 10px">添加插件</button>
+    <button type="button" class="btn ghost" id="rankDelBtn" data-action="rankDelPlugin" style="display:none;font-size:var(--fs-xs);padding:4px 10px">删除插件</button>
+    <button type="button" class="btn ghost" id="modelCaseEditBtn" data-action="editRankCaseFromModels" style="font-size:var(--fs-xs);padding:4px 10px">编辑类别</button>
+    <button type="button" class="btn ghost" data-action="closeModelRank" style="font-size:var(--fs-xs);padding:4px 10px">返回</button>
+  </h2>
+    
+<div id="modelRankList"></div>
+</div>
+<div class="page" id="auditPage">
+  <h2 style="display:flex;align-items:center;gap:10px">调用日志 <span class="userchip" id="auditHint"></span>
+    <span class="spacer" style="flex:1"></span>
+    <input id="auditSearch" placeholder="搜索时间/IP/用户/类型/状态" data-action-input="auditSearch" style="font-size:var(--fs-xs);padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);width:220px">
+    <button type="button" class="btn ghost" id="minVerBtn" style="font-size:var(--fs-xs);padding:4px 10px;display:none">版本管控</button>
+    <button type="button" class="btn ghost" id="refreshAuditBtn" style="font-size:var(--fs-xs);padding:4px 10px">刷新日志</button>
+    <button type="button" class="btn ghost" id="clearAuditBtn" style="font-size:var(--fs-xs);padding:4px 10px">清空日志</button></h2>
+  <div class="panel"><table class="tbl"><thead>
+    <tr><th>时间</th><th>IP</th><th>类型</th><th>用户</th><th>状态</th><th>操作</th></tr>
+  </thead><tbody id="auditBody"></tbody></table></div>
+  <div id="auditPager" class="pager"></div>
+</div>
+
+<div class="page" id="usersPage">
+  <h2 style="display:flex;align-items:center;gap:10px">人员名单&amp;模型质量排行
+    <span class="spacer" style="flex:1"></span>
+    <input id="usersSearch" placeholder="搜索UID/用户/权限/状态" data-action-input="usersSearch" style="font-size:var(--fs-xs);padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);width:190px">
+    <span id="payStatus" style="font-size:var(--fs-xs);color:var(--sub);margin-right:10px"></span>
+    <button type="button" class="btn ghost" id="reportsBtn" style="font-size:var(--fs-xs);padding:4px 10px;display:none">查看举报</button>
+    <button type="button" class="btn ghost" id="exportSourceBtn" style="font-size:var(--fs-xs);padding:4px 10px;display:none">整理源码</button>
+    <button type="button" class="btn danger" id="payGateBtn" style="font-size:var(--fs-xs);padding:4px 10px;display:none">关闭充值入口</button>
+    <button type="button" class="btn ghost" id="refreshUsersBtn" style="font-size:var(--fs-xs);padding:4px 10px">刷新名单</button></h2>
+  <div style="margin:8px 0 10px"><button type="button" class="btn" id="rankEditBtn" data-action="openRankEdit" style="display:none;width:100%;padding:9px 14px;font-size:13px">编辑排名</button></div>
+  <div class="panel"><table class="tbl"><thead>
+    <tr><th>UID</th><th>用户</th><th>权限</th><th>状态</th><th>注册时间</th><th>IP</th><th>操作</th></tr>
+  </thead><tbody id="usersBody"></tbody></table></div>
+  <div id="usersPager" class="pager"></div>
+</div>
+
+
+
+
+
+<div class="media-page" id="videoPane">
+  <div class="media-grid">
+    <div>
+      <div class="media-panel">
+        <h3>画面描述</h3>
+        <div class="media-field full"><textarea id="videoPrompt" placeholder="例：航拍黄昏下的金色麦田，风吹麦浪，镜头缓慢前推，电影感"></textarea></div>
+      </div>
+      <div class="media-panel" style="margin-top:8px">
+        <h3>参考图片（可选）</h3>
+        <label id="videoRefDrop" class="dropzone" for="videoRefFile" style="display:block;padding:14px 12px;cursor:pointer" data-action-dragover="videoRefDrag" data-action-dragleave="videoRefDrag" data-action-drop="videoRefDrop">
+          <div class="dz-hint">点击选择图片，或把图片拖到这里</div>
+          <input type="file" id="videoRefFile" accept="image/*" style="display:none" data-action-change="videoRefPick">
+        </label>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn ghost" id="videoRefClear" style="display:none;padding:5px 10px;font-size:var(--fs-xs)" data-action="clearVideoRef">移除</button>
+          <span id="videoRefName" style="font-size:var(--fs-xs);color:var(--sub)"></span>
+        </div>
+        <div id="videoRefPreview" style="display:none;margin-top:8px"><img id="videoRefImg" alt="" style="max-width:100%;max-height:140px;border-radius:8px;border:1px solid var(--line);display:block"></div>
+        <div class="media-tip" style="margin-top:6px">可选：作为视频起始帧，模型会从这张图开始动起来；不选就是纯文生视频。</div>
+      </div>
+      <div class="media-stage" id="videoStage"><span style="color:var(--sub)">生成后这里显示视频</span></div>
+    </div>
+    <div class="media-panel">
+      <h3>视频参数</h3>
+      <div class="media-controls">
+        <div class="media-field"><span>模型</span><select id="videoModel">
+          <option>Wan2.2 5B（Q4，快）</option><option>Wan2.2 14B（高质量，慢）</option><option>LTX-Video（极速草稿）</option>
+        </select></div>
+        <div class="media-field"><span>分辨率</span><select id="videoRes"><option>480p</option><option selected>720p</option></select></div>
+        <div class="media-field"><span>时长</span><select id="videoLen"><option>3 秒</option><option selected>5 秒</option><option>8 秒</option></select></div>
+        <div class="media-field"><span>帧率</span><select id="videoFps"><option>16</option><option selected>24</option></select></div>
+        <div class="media-field full"><span>反向提示词</span><textarea id="videoNeg" style="min-height:60px">low quality, blurry, watermark, text, distorted faces</textarea></div>
+      </div>
+      <button type="button" class="btn block" id="videoGo" style="margin-top:12px">生成视频</button>
+      <div class="media-tip">Wan2.2 首次生成需加载模型（约 30–60 秒）；5 秒 720p 在 4080 上约 2–4 分钟。</div>
+      <div id="videoLogWrap" style="display:none;margin-top:10px">
+        <div style="font-size:var(--fs-xs);color:var(--sub);margin-bottom:4px">生成日志</div>
+        <div id="videoLog" class="media-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="media-page" id="musicPane">
+  <div class="media-grid">
+    <div>
+      <div class="media-panel">
+        <h3>音乐描述 / 歌词</h3>
+        <div class="media-field full"><textarea id="musicPrompt" placeholder="例：温暖治愈的钢琴与弦乐，夜晚城市灯光，适合作为背景音乐"></textarea></div>
+        <div class="media-field full" style="margin-top:8px"><span>歌词（可选）</span>
+          <textarea id="musicLyrics" style="min-height:80px" placeholder="[verse]&#10;夜色落在窗前&#10;[chorus]&#10;风把远方吹近"></textarea>
+        </div>
+      </div>
+      <div class="media-stage" id="musicStage"><span style="color:var(--sub)">生成后这里显示音频</span></div>
+    </div>
+    <div class="media-panel">
+      <h3>音乐参数</h3>
+      <div class="media-controls">
+        <div class="media-field full"><span>风格</span>
+          <div class="chiprow" id="musicTags">
+            <span class="chipbtn on">治愈</span><span class="chipbtn">电子</span><span class="chipbtn">国风</span>
+            <span class="chipbtn">摇滚</span><span class="chipbtn">Lo-fi</span><span class="chipbtn">管弦</span>
+          </div>
+        </div>
+        <div class="media-field"><span>模型</span><select id="musicModel"><option>ACE-Step 1.5</option><option>Stable Audio Open</option></select></div>
+        <div class="media-field"><span>时长</span><select id="musicLen"><option>30 秒</option><option selected>60 秒</option><option>120 秒</option></select></div>
+        <div class="media-field"><span>BPM（可选）</span><input id="musicBpm" type="number" placeholder="如 90" min="40" max="200"></div>
+      </div>
+      <button type="button" class="btn block" id="musicGo" style="margin-top:12px">生成音乐</button>
+      <div class="media-tip">ACE-Step 1.5 单次可出 30 秒–2 分钟；生成后可直接试听并下载。</div>
+      <div id="musicLogWrap" style="display:none;margin-top:10px">
+        <div style="font-size:var(--fs-xs);color:var(--sub);margin-bottom:4px">生成日志</div>
+        <div id="musicLog" class="media-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div id="authPane" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="auth-card">
+    <h2 id="authTitle">苍穹小站 · 登录</h2>
+    <div class="auth-tabs" role="tablist" aria-label="登录或注册">
+      <button type="button" class="auth-tab active" role="tab" aria-selected="true" data-auth="login">登录</button>
+      <button type="button" class="auth-tab" role="tab" aria-selected="false" data-auth="register">注册</button>
+    </div>
+    <input id="authName" placeholder="用户名" autocomplete="off">
+    <input id="authPw" type="password" placeholder="密码">
+    <div class="auth-err" id="authErr"></div>
+    <button type="button" class="btn" id="authGo">登录</button>
+    <div style="margin-top:8px;font-size:var(--fs-xs);line-height:1.6;color:var(--sub);text-align:center">
+      点完「登录」可能会卡 1–3 秒，属于正常现象，请不要重复点击
+    </div>
+    <div class="auth-history" id="authHistory">
+      <div class="ah-title">历史登录</div>
+      <div id="authHistoryList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="iplimit-mask" id="imgMask">
+  <div class="iplimit-box" style="width:720px;max-height:76vh;display:flex;flex-direction:column">
+    <h3>查看图片 · <span id="imgTitle"></span></h3>
+    <div id="imgBody" style="flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:10px;padding:6px"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <button type="button" class="btn ghost" id="imgClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="iplimit-mask" id="detailMask">
+  <div class="iplimit-box" style="width:640px;max-height:70vh;display:flex;flex-direction:column">
+    <h3>调用次数详情 · <span id="detailUser"></span> <span id="detailCount" style="color:var(--sub);font-size:var(--fs-xs)"></span></h3>
+    <div style="flex:1;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;
+                background:rgba(26,34,42,calc(var(--card-alpha) + .20));font:12px/1.7 ui-monospace,Consolas,monospace">
+      <div id="detailBody" style="color:var(--sub)">加载中…</div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <button type="button" class="btn ghost" id="detailClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="iplimit-mask" id="limitMask">
+  <div class="iplimit-box">
+    <h3>限制用户 <span id="limitUser"></span></h3>
+    <div class="row"><span style="width:90px;color:var(--sub);font-size:var(--fs-xs)">限制次数</span>
+      <input id="limitCount" type="number" min="1" value="10"></div>
+    <div class="row"><span style="width:90px;color:var(--sub);font-size:var(--fs-xs)">时间(分钟)</span>
+      <input id="limitMinutes" type="number" min="1" value="60"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+      <button type="button" class="btn ghost" id="limitCancel">取消</button>
+      <button type="button" class="btn" id="limitOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="plan3dOverlay" role="dialog" aria-modal="true" aria-label="落尘计划 3D 工坊">
+  <div class="p3d-bar">
+    <span class="ttl">落尘计划 · 3D 工坊</span>
+    <span class="sub">FH6 Shibuya 资产 · 文字生成 / G 编辑 / 预览后再安装</span>
+    <span class="sp"></span>
+    <button type="button" class="btn ghost" id="plan3dCloseBtn" data-action="planClose3D" style="font-size:var(--fs-xs);padding:4px 10px">关闭</button>
+  </div>
+  <iframe id="plan3dFrame" src="about:blank" title="落尘计划 3D 工坊" allow="fullscreen; clipboard-write"></iframe>
+</div>
+
+<div id="modelPreviewOverlay" role="dialog" aria-modal="true" aria-label="模型 3D 预览">
+  <div class="mp-bar">
+    <span class="ttl" id="modelPreviewTitle">模型 3D 预览</span>
+    <span class="sp"></span>
+    <button type="button" class="btn ghost" id="modelPreviewClose" data-action="closeModelPreview" style="font-size:var(--fs-xs);padding:4px 10px">关闭</button>
+  </div>
+  <iframe id="modelPreviewFrame" src="about:blank" title="模型 3D 预览" allow="fullscreen; clipboard-write"></iframe>
+</div>
+
+
+
+
+<div id="payMask" style="display:none;position:fixed;inset:0;z-index:99;background:var(--modal-backdrop);
+     align-items:center;justify-content:center">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="payTitle" style="max-width:720px;width:92%;max-height:88vh;overflow:auto">
+    <h3 id="payTitle" style="margin:0 0 8px">充值 / 开通</h3>
+    <div style="color:var(--sub);font-size:var(--fs-xs);line-height:1.7;margin-bottom:12px">
+      1. 用支付宝 / 微信扫描下方收款码付款<br>
+      2. 付款时在“备注”里写上你的用户名：<b id="payUser"></b><br>
+      3. 付款后联系舟叶（TouchFish：zhouye / QQ:3589697324）开通
+    </div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center">
+      <div style="text-align:center">
+        <img id="payQrWx" style="display:none;height:320px;border-radius:10px;border:1px solid var(--line)">
+        <div style="margin-top:5px;font-size:var(--fs-xs);color:var(--sub)">微信支付</div>
+      </div>
+      <div style="text-align:center">
+        <img id="payQrAli" style="display:none;height:320px;border-radius:10px;border:1px solid var(--line)">
+        <div style="margin-top:5px;font-size:var(--fs-xs);color:var(--sub)">支付宝</div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px">
+      <button type="button" class="btn ghost" data-action="closePay">关闭</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="minVerMask" style="display:none;position:fixed;inset:0;z-index:100;background:var(--modal-backdrop);align-items:center;justify-content:center">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="minVerTitle" style="max-width:420px;width:90%">
+    <h3 id="minVerTitle" style="margin:0 0 10px">强制最低版本</h3>
+    <div style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:10px">低于此版本的客户端（非苍穹）将被拦截，提示升级。</div>
+    <input id="minVerInput" placeholder="例如 V2.2.0" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field-bg);color:var(--txt)">
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px">
+      <button type="button" class="btn ghost" data-action="closeMinVer">取消</button>
+      <button type="button" class="btn" data-action="saveMinVer">保存</button>
+    </div>
+  </div>
+</div>
+<div id="verBlockMask" style="display:none;position:fixed;inset:0;z-index:101;background:var(--modal-backdrop);align-items:center;justify-content:center">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="verBlockTitle" style="max-width:460px;width:90%;text-align:center">
+    <h3 id="verBlockTitle" style="margin:0 0 10px">需要升级客户端</h3>
+    <div id="verBlockText" style="color:var(--sub);font-size:13px;line-height:1.8"></div>
+    <div style="margin-top:14px;display:flex;justify-content:center;gap:10px">
+      <button type="button" class="btn" data-action="copyVerContact">复制联系方式</button>
+      <button type="button" class="btn ghost" data-action="logout">退出登录</button>
+    </div>
+  </div>
+</div>
+
+
+
+<div class="page" id="plazaPage">
+  <h2 style="display:flex;align-items:center;gap:10px">好图广场
+    <span class="spacer" style="flex:1"></span>
+    <input id="plazaSearch" type="text" placeholder="搜索编号 / 作者 / 图名" data-action-input="plazaSearch" style="font-size:var(--fs-xs);padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(26,34,42,.7);color:var(--txt);width:190px">
+    <button type="button" class="btn danger" id="plazaTakedownBtn" style="font-size:var(--fs-xs);padding:4px 10px">下架</button>
+    <button type="button" class="btn ghost" id="plazaRefreshBtn" style="font-size:var(--fs-xs);padding:4px 10px">刷新</button>
+    <button type="button" class="btn" id="plazaUploadBtn" style="font-size:var(--fs-xs);padding:6px 12px">分享作品</button>
+  </h2>
+  <div id="plazaGrid" class="plaza-grid"></div>
+</div>
+<div class="page plan-page blackhole-page" id="planPage">
+  <iframe id="planBlackholeFrame" title="落尘计划 · 黑洞预览" allow="fullscreen" src="about:blank"></iframe>
+</div>
+<div class="page" id="terminalPage">
+  <h2 style="display:flex;align-items:center;gap:10px">落尘终端
+    <span class="badge" style="background:rgba(255,193,7,.15);color:var(--warn)">仅云顶及以上可见</span>
+    <span class="spacer" style="flex:1"></span>
+    <button type="button" class="btn ghost" style="font-size:var(--fs-xs);padding:4px 10px" data-action="terminalRender">刷新</button>
+  </h2>
+  <div class="plan-stats" id="termStats"></div>
+  <div class="panel">
+    <div class="plan-steps-head"><b>举报与步骤审核</b><span style="color:var(--sub);font-size:var(--fs-xs)">黄色 ! = 被举报；保留 / 删除 仅按等级权限生效</span></div>
+    <div id="termList"></div>
+  </div>
+</div>
+<div class="page" id="chatPage">
+  <h2>聊天</h2>
+  <div class="chat-page">
+    <aside class="panel chat-side">
+      <div class="chat-side-title">联系人</div>
+      <div class="friend-search"><input id="friendSearch" placeholder="UID / 用户名" autocomplete="off"><button type="button" class="btn" id="friendSearchBtn" style="font-size:var(--fs-xs);padding:5px 9px">查找</button></div>
+      <div id="friendResults" class="friend-results"></div>
+      <div id="chatContacts" class="chat-side-list"></div>
+    </aside>
+    <section class="panel chat-main2" id="chatPanel">
+      <div class="chat-head"><b>聊天</b><span id="chatPeer">舟叶</span><span class="spacer" style="flex:1"></span><span id="chatUnread" class="badge" style="display:none">0</span>
+        <span class="chat-ops">
+          <button type="button" class="btn ghost" id="chatReportBtn">举报</button>
+          <button type="button" class="btn ghost" id="chatBlockBtn">拉黑</button>
+          <button type="button" class="btn ghost" id="chatMuteBtn">不提醒</button>
+          <button type="button" class="btn danger" id="chatDeleteBtn">删除</button>
+        </span></div>
+      <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="聊天消息"><div class="chat-empty">和舟叶打个招呼吧</div></div>
+      <div class="chat-inputrow">
+        <button type="button" class="btn ghost" id="chatFileBtn" title="发送图片/文件" style="font-size:14px;padding:4px 10px">＋</button>
+        <input type="file" id="chatFile" style="display:none" accept="image/*,.pdf,.zip,.7z,.rar,.txt,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp3,.wav,.flac,.mp4,.webm">
+        <input id="chatInput" maxlength="2000" placeholder="发消息给舟叶" autocomplete="off"><button type="button" class="btn" id="chatSendBtn" style="font-size:var(--fs-xs);padding:6px 12px">发送</button></div>
+    </section>
+  </div>
+  <div class="friend-circle-wrap">
+    <h2 style="margin-top:16px">好友圈 <span style="font-size:var(--fs-xs);color:var(--sub);font-weight:400">只显示好友作品，按最新发布</span></h2>
+    <div id="friendCircle" class="plaza-grid"></div>
+  </div>
+</div>
+<div class="page" id="reviewPage">
+  <h2 style="display:flex;align-items:center;gap:10px">审批大厅
+    <span class="spacer" style="flex:1"></span>
+    <button type="button" class="btn ghost" id="reviewRefresh" style="font-size:var(--fs-xs);padding:4px 10px">刷新</button>
+  </h2>
+  <div id="reviewList" class="plaza-grid"></div>
+  <div class="review-model-head">模型待审 <span>公开模型审核通过后进入「模型广场」</span></div>
+  <div id="modelReviewList" class="plaza-grid"></div>
+</div>
+<div class="page" id="trafficPage">
+  <h2 style="display:flex;align-items:center;gap:10px">流量大厅
+    <span class="spacer" style="flex:1"></span>
+    <button type="button" class="btn ghost" id="trafficRefresh" style="font-size:var(--fs-xs);padding:4px 10px">刷新</button>
+  </h2>
+  
+  <div class="traffic-head"><span>作品</span><span></span><span>置顶量</span><span>置顶时间（小时 / INF）</span><span></span><span></span></div>
+  <div id="trafficList" class="traffic-list"></div>
+</div>
+<div class="iplimit-mask" id="plazaUploadMask">
+  <div class="iplimit-box" style="width:820px;max-height:88vh;display:flex;flex-direction:column">
+    <h3>分享作品</h3>
+    <div class="plaza-up-grid">
+      <div>
+        <img id="plazaUpPreview" class="plaza-up-preview" alt="">
+        <input type="file" id="plazaUpFile" accept="image/*" style="display:none">
+        <div class="plaza-up-btns">
+          <button type="button" class="btn ghost" id="plazaUpPick">选择图片</button>
+          <button type="button" class="btn ghost" id="plazaUpLatest">最新生成</button>
+        </div>
+      </div>
+      <div>
+        <div class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:6px">会把完整提示词和模型一起展示</div>
+        <input id="plazaUpTitle" type="text" placeholder="图的名字（可选）">
+        <textarea id="plazaUpPrompt" placeholder="完整提示词"></textarea>
+        <input id="plazaUpModel" type="text" placeholder="模型 / 类别">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+          <input id="plazaUpW" type="number" min="0" placeholder="宽">
+          <input id="plazaUpH" type="number" min="0" placeholder="高">
+          <input id="plazaUpSteps" type="number" min="0" placeholder="步数">
+          <input id="plazaUpTier" type="number" min="0" placeholder="画质档位">
+        </div>
+        <div class="plaza-refedit">
+          <div class="lab">原图（图生图参考图，可选）</div>
+          <div class="plaza-refedit-row">
+            <img id="plazaUpRefPreview" class="plaza-up-ref" alt="">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <input type="file" id="plazaUpRefFile" accept="image/*" style="display:none">
+              <button type="button" class="btn ghost" id="plazaUpRefPick" style="font-size:var(--fs-xs);padding:4px 8px">选择原图</button>
+              <button type="button" class="btn ghost" id="plazaUpRefClear" style="font-size:var(--fs-xs);padding:4px 8px">移除</button>
+            </div>
+          </div>
+          <div class="lab" style="margin-top:6px">重绘幅度</div>
+          <input id="plazaUpDenoise" type="number" min="0.1" max="1" step="0.05" placeholder="例如 0.55">
+        </div>
+        <div class="plaza-up-actions">
+          <button type="button" class="btn ghost" id="plazaUpCancel">取消</button>
+          <button type="button" class="btn" id="plazaUpSubmit">上传</button>
+        </div>
+        <div id="plazaUpMsg" class="plaza-up-msg"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="iplimit-mask" id="plazaDetailMask">
+  <div class="iplimit-box" style="width:860px;max-height:88vh;overflow:auto">
+    <div class="plaza-detail-head">
+      <div class="plaza-detail-id">#<span id="plazaDId"></span></div>
+      <span id="plazaDAvatarBox"></span>
+      <div class="plaza-detail-author"><b id="plazaDAuthor"></b><span id="plazaDPerm" class="badge"></span></div>
+      <span class="spacer"></span>
+      <span id="plazaDStatus" class="plaza-status"></span>
+    </div>
+    <div id="plazaDTitle" style="font-size:15px;font-weight:600;color:var(--accent);margin:0 0 6px"></div>
+    <img id="plazaDImage" class="plaza-detail-image" alt="">
+    <div id="plazaDRefWrap" class="plaza-detail-ref" style="display:none">
+      <div class="plaza-detail-ref-h"><span>原图（图生图参考图）</span><span id="plazaDDenoise" class="plaza-denoise"></span></div>
+      <img id="plazaDRef" class="plaza-detail-refimg" alt="">
+    </div>
+    <div id="plazaDPin" class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin:8px 0"></div>
+    <h3>完整提示词</h3>
+    <div id="plazaDPrompt" class="plaza-prompt-full"></div>
+    <div id="plazaDModel" class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px">
+      <button type="button" class="btn ghost" id="plazaDEdit" style="display:none;margin-right:8px">编辑</button>
+      <button type="button" class="btn danger" id="plazaDDelete" style="display:none;margin-right:8px">删除</button>
+      <a class="btn ghost" id="plazaDDownload" download style="margin-right:8px">下载原图</a>
+      <button type="button" class="btn ghost" id="plazaDClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 脚本按依赖顺序加载（均为经典脚本，共享全局作用域；构建时内联） -->
+<script src="js/actions.js"></script>
+<script src="js/actions-registry.js"></script>
+<script src="core/perm.js"></script>
+<script src="core/app.js"></script>
+<script src="features/plaza.js"></script>
+<script src="features/pager.js"></script>
+<script src="features/chat.js"></script>
+<script src="features/friends.js"></script>
+<script src="features/ui-extras.js"></script>
+<script src="features/auth-fallback.js"></script>
+<script src="features/friend-requests.js"></script>
+<script src="features/unread.js"></script>
+<script src="features/intro-anim.js"></script>
+<script src="features/prompt-weight.js"></script>
+<script src="features/plan.js"></script>
+<script src="features/denoise.js"></script>
+<script src="features/model-library.js"></script>
+<script src="features/rank-cases.js"></script>
+<script src="features/rank-models.js"></script>
+<script src="features/rank-extras.js"></script>
+<script src="features/workflow-import.js"></script>
+<script src="i18n/runtime.js"></script>
+<script src="core/preview-no-copy.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

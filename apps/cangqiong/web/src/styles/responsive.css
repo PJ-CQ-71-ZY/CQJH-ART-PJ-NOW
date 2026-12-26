@@ -1,0 +1,70 @@
+/* ============================================================
+   响应式与可访问性（不使用强制优先级：后加载 + 同/更高特异性覆盖基础样式）
+   ============================================================ */
+
+/* ---------- 中等宽度：收窄选择轨，控制区自适应 ---------- */
+@media (max-width: 1200px) and (min-width: 901px){
+  .layout{grid-template-columns:264px minmax(0,1fr)}
+  .topbar{gap:10px;padding:8px 12px}
+}
+
+/* ---------- 窄屏 / 手机网页端 ---------- */
+@media (max-width: 900px){
+  html,body{overflow-x:hidden}
+  .topbar{flex-wrap:wrap;overflow:visible;row-gap:6px;column-gap:8px;padding:8px 10px;align-items:center}
+  .topbar .brand{font-size:17px;flex:0 0 auto}
+  .topbar > .spacer{display:none}
+  .topbar .tabs{order:5;flex:1 0 100%;width:100%;margin-left:0;flex-wrap:wrap;overflow:visible;padding:2px 0 4px;justify-content:flex-start;row-gap:4px}
+  .topbar .tabs .tab{padding:5px 10px;font-size:12px}
+  .topbar > .appver,.topbar > .userchip,.topbar > .btn,.topbar > .hint{flex:0 0 auto;white-space:nowrap}
+  .topbar > .hint{margin-left:0}
+  .topbar > .btn{padding:4px 8px;margin-right:0}
+  .topbar > .userchip{margin-right:0}
+  .nav-more-menu{right:auto;left:0}
+  .layout{grid-template-columns:minmax(0,1fr);height:auto;padding:10px;gap:10px}
+  .rail{height:min(56vh,460px);min-height:320px}
+  .right{min-width:0}
+  .panel,.controls,.preview{max-width:100%}
+  .controls{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+  .gen-actions .btn.gen-primary{flex:1 1 100%;order:-1}
+  .gen-actions .btn{flex:1 1 auto}
+  .gen-actions .gen-spacer{display:none}
+  .settings{margin:10px;padding:14px;max-width:calc(100vw - 20px)}
+  .settings .row{flex-wrap:wrap}
+  .settings .row label{width:72px}
+  .auth-card{width:calc(100vw - 24px);max-width:360px}
+  .iplimit-box,.iplimit-mask .box,.modal .box{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100vh - 24px)}
+  #intro .brandline h1{font-size:30px;letter-spacing:3px;text-align:center;width:100%;padding:0 14px;word-break:break-word}
+  #startBtn{bottom:12%;padding:13px 34px}
+  .page,.media-page{padding:10px;height:auto;min-height:calc(100vh - 46px)}
+  .page h2{font-size:15px}
+  .tbl{display:block;overflow-x:auto;white-space:nowrap}
+  .media-grid{grid-template-columns:1fr}
+  .plan-bar{grid-template-columns:repeat(2,1fr)}
+  .traffic-row,.traffic-head{grid-template-columns:44px minmax(0,1fr) 84px 92px 44px 64px;font-size:12px}
+}
+
+@media (max-width: 520px){
+  .controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings .row label{width:100%}
+  .media-controls{grid-template-columns:1fr}
+  .plaza-up-grid{grid-template-columns:1fr}
+}
+
+/* ---------- 高 DPI / 小屏：保证可点区域与可读字号 ---------- */
+.tab,.btn,.rail-btn,.nav-more-item{min-height:32px}
+.rail-btn .t span,.plaza-card-meta,.plaza-card-prompt,.step-time,.chat-msg .ct{font-size:var(--fs-xs)}
+::selection{background:rgba(var(--accent-rgb),.35)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tab:focus:not(:focus-visible),.btn:focus:not(:focus-visible){outline:none}
+
+/* ---------- 减弱动效 ---------- */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms;animation-iteration-count:1;transition-duration:.001ms;scroll-behavior:auto}
+  #intro .layer{transition:none}
+  #intro.leaving .c1,#intro.leaving .c2,#intro.leaving .c3,#intro.leaving .c4,#intro.leaving .brandline{transform:none;opacity:0}
+  #intro.bgout{opacity:0}
+  .rail-panel{transition:none}
+  .rail-panel.enter,.rail-panel.leave{transform:none;opacity:0}
+  #introWipe{display:none}
+}

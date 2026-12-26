@@ -273,7 +273,12 @@ def _save_win_size(w, h):
 
 def main():
     import traceback as _tb2
-    _log_startup("=== 启动 V5.0.2 ===")
+    try:
+        with open(res_path("VERSION"), encoding="utf-8") as _vf:
+            _ver = _vf.read().strip()
+    except Exception:
+        _ver = "?"
+    _log_startup("=== 启动 V" + _ver + " ===")
     _log_startup("exe=%s" % (_sys.executable,))
     _log_startup("cwd=%s" % (os.getcwd(),))
     _log_startup("frozen=%s  meipass=%s" % (getattr(_sys, "frozen", False), getattr(_sys, "_MEIPASS", "")))
@@ -300,7 +305,8 @@ def main():
         except Exception:
             return ""
 
-    html = html.replace("__TOKEN__", read_token())
+    # 令牌不写入临时页面文件：保留占位符，由 URL 片段 #token=… 传给页面脚本读取
+    _token = read_token()
     html = html.replace("__TITLE__", (cfg.get("title") or "").strip() or "苍穹小站·绘忆")
     bg_url = _asset("bg.jpg", "bg.jpg")
     try:
@@ -407,6 +413,13 @@ def main():
         except Exception:
             pass
         return
+
+    if _token and url:
+        try:
+            import urllib.parse as _up
+            url = url + "#token=" + _up.quote(_token, safe="")
+        except Exception:
+            pass
 
     try:
         _w, _h = _load_win_size()

@@ -1,0 +1,1 @@
+try{if(localStorage.getItem("cangqiong.theme.v1")==="lihua")document.documentElement.setAttribute("data-theme","lihua");}catch(e){}

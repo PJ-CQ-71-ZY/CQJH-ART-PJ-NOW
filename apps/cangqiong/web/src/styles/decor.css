@@ -1,0 +1,28 @@
+/* ============================================================
+   PSD 边框角标（仅面板 / 限制框），图片由构建脚本内联
+   ============================================================ */
+.panel, .iplimit-box { position: relative; }
+.panel::before, .iplimit-box::before {
+  content: ""; position: absolute; left: -10px; top: -10px;
+  width: clamp(80px, 42%, 240px); aspect-ratio: 1366 / 1173;
+  background: url("__BORDER_TL_DATA__") left top / contain no-repeat;
+  opacity: 1; pointer-events: none; z-index: 2;
+}
+.panel::after, .iplimit-box::after {
+  content: ""; position: absolute; right: -10px; bottom: -10px;
+  width: clamp(80px, 42%, 240px); aspect-ratio: 1361 / 1217;
+  background: url("__BORDER_BR_DATA__") right bottom / contain no-repeat;
+  opacity: 1; pointer-events: none; z-index: 2;
+}
+/* 图生图双栏布局：右侧预览面板不需要角标；提示词面板左上角标在 i2i 模式隐藏 */
+#i2iBox::after { display: none; }
+body.i2i-mode #promptPanel::before { display: none; }
+
+/* 樱粉白主题：去掉青色 PSD 边角装饰 */
+html[data-theme="lihua"] .panel::before,
+html[data-theme="lihua"] .panel::after,
+html[data-theme="lihua"] .iplimit-box::before,
+html[data-theme="lihua"] .iplimit-box::after { display: none; }
+
+/* 聊天侧栏是 panel，但不需要角标 */
+.chat-side::before, .chat-side::after, .chat-panel::before, .chat-panel::after { display: none; }

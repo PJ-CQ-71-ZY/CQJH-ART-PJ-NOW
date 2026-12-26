@@ -719,7 +719,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/cangqiong", "/cangqiong/"):
             try:
                 import os as _os2
-                page = _os2.path.join(_os2.path.dirname(_os2.path.abspath(__file__)), "web", "cangqiong.html")
+                # 网页端与桌面端共用同一份前端产物（唯一来源：apps/cangqiong/web/cangqiong.html）
+                _here = _os2.path.dirname(_os2.path.abspath(__file__))
+                page = _os2.path.join(_here, "..", "..", "apps", "cangqiong", "web", "cangqiong.html")
+                _webdir = _os2.path.dirname(page)
+                if not _os2.path.isfile(page):
+                    _legacy = _os2.path.join(_here, "web", "cangqiong.html")
+                    if _os2.path.isfile(_legacy):
+                        page = _legacy
+                        _webdir = _os2.path.dirname(page)
                 with open(page, encoding="utf-8") as f:
                     html = f.read().replace("__TOKEN__", BRIDGE_TOKEN)
                 try:
@@ -732,7 +740,6 @@ class Handler(BaseHTTPRequestHandler):
                 # 桌面端启动时由 app.py 注入的外观素材，网页端也要做同样注入
                 try:
                     import base64 as _ab64, json as _ajson, os as _aos
-                    _webdir = _os2.path.dirname(page)
                     _appdata = _aos.path.join(_aos.environ.get("APPDATA", _aos.path.expanduser("~")), "Cangqiong")
                     _assets = _aos.path.join(_appdata, "assets")
                     def _adurl(_fp, _mime="image/jpeg"):
