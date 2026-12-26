@@ -69,6 +69,12 @@ $env:PLAYWRIGHT_CORE = "C:\Users\Administrator\.dsh\profiles\desktop\node_module
 python tests/run_all.py
 ```
 
+## 3.1 可移植性实测（2026-12-27 03:11）
+
+- 用 `python tools/release/source_export.py --out ../_work/portable-check.zip` 打包（131 文件，20.7 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 10 PASS 10 FAIL 0 SKIP 0**，全部 151 条断言通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 6 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
+
 ## 四、已知限制（未在真实环境端到端验证）
 
 - 未在真实 AstrBot + 真实 ComfyUI 上跑过完整链路：桥接/插件/前端均以 mock ComfyUI 或桩网络验证；真实 ComfyUI 需要 `--enable-cors-header "*"` 或走反向代理。
