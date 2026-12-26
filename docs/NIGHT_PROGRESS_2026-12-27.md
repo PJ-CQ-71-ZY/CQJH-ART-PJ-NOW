@@ -84,7 +84,7 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 ## 3.1 可移植性实测（2026-12-27 06:45 最终复验）
 
 - 用 `python tools/release/source_export.py --out ../_work/portable-check5.zip` 打包（132 文件，约 20.75 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **226 条断言**通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，当时全部 **226 条断言**通过（之后新增 storage 事件徽标同步 2 条测试，当前为 **228 条**，见测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
 - 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 - 测试的 Playwright/Chromium 探测已去硬编码：按当前用户目录（`~/.dsh/...`、`%LOCALAPPDATA%/ms-playwright` 等）自动推导，`tests/` 下无用户名或机器路径硬编码。
 
@@ -100,7 +100,7 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 - [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 查总数、`git log -1` 查最新；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
 - [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 228 条断言 / 0 失败 / 0 跳过**（2026-12-27 06:50 全量）
-- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；06:21 实测时为 217 条，之后新增 `/client/gen` 工作流大小上限 2 条、插件 `stop` 命令 3 条与桥接 `/stop` 路由 4 条测试）
+- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；06:45 实测时为 226 条，之后新增 storage 事件徽标同步 2 条测试，当前 228 条）
 - [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
 - [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径；敏感信息模式复查 0 命中
 - [x] 未在真实 AstrBot + 真实 ComfyUI 上端到端验证（见上节限制）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器
