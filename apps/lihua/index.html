@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>梨花 · 本地绘图</title>
+<style>
+:root{
+  --bg:#f6efec;--paper:#fffdfb;--ink:#282335;--muted:#817888;--line:#eadfe0;
+  --rose:#cf617c;--rose2:#b64a68;--teal:#4d8d80;--soft:#fbf1f0;--warm:#f4e7d8;
+  --shadow:0 14px 42px rgba(65,39,51,.09);--radius:20px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--ink);background:
+  radial-gradient(900px 480px at 8% -10%,#f8d9df 0,transparent 62%),
+  radial-gradient(760px 500px at 100% 0%,#e5efe9 0,transparent 60%),
+  linear-gradient(160deg,#faf4f0,#f4ecef 55%,#f1eee9);
+  font:14px/1.6 "Microsoft YaHei UI","PingFang SC","Noto Sans SC",system-ui,sans-serif;}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:18px;padding:12px 24px;
+  background:rgba(255,252,249,.84);backdrop-filter:blur(14px);border-bottom:1px solid rgba(221,203,206,.7)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px;letter-spacing:2px;color:#433143;white-space:nowrap}
+.brand .bloom{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px;color:#fff;
+  background:linear-gradient(145deg,#e4839b,#c25676);box-shadow:0 6px 16px rgba(197,91,117,.28);font-size:17px}
+.brand small{font-size:11px;letter-spacing:.4px;color:var(--muted);font-weight:500;margin-left:3px}
+.tabs{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:#f9f3f1}
+.tab{border:0;background:transparent;color:var(--muted);padding:7px 22px;border-radius:999px;font-weight:700;font-size:13px;white-space:nowrap}
+.tab.active{background:#fff;color:#a94361;box-shadow:0 3px 12px rgba(150,73,95,.13)}
+.top .spacer{flex:1}
+.status{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted);white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:#b7adb5}
+.status.ok i{background:#4caf87}
+.status.bad i{background:#d66a6a}
+.status.busy i{background:#dfac4c}
+.ghost{border:1px solid var(--line);background:#fff;color:#6b5261;border-radius:10px;padding:6px 12px;font-size:12px}
+.ghost:hover{border-color:#dcaeb9;color:var(--rose2)}
+.wrap{max-width:1440px;margin:0 auto;padding:22px 24px 36px;display:grid;grid-template-columns:minmax(330px,430px) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:rgba(255,253,251,.94);border:1px solid rgba(232,219,221,.95);border-radius:var(--radius);box-shadow:var(--shadow)}
+.controls{padding:18px 18px 20px}
+.section-title{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:15px;color:#513a4b}
+.section-title::before{content:"";width:4px;height:16px;border-radius:4px;background:linear-gradient(#e58ca3,#ca5c7b)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field>label,.field>span.lab{font-size:12px;color:var(--muted);font-weight:600}
+textarea,input[type=text],input[type=number],select{width:100%;border:1px solid #e5d8db;background:#fffdfc;color:var(--ink);border-radius:10px;padding:9px 11px;outline:none;transition:border .15s,box-shadow .15s}
+textarea:focus,input:focus,select:focus{border-color:#df9fae;box-shadow:0 0 0 3px rgba(213,113,139,.1)}
+textarea{resize:vertical;min-height:80px;line-height:1.65}
+textarea#i2iPrompt{min-height:68px}
+.prompt-item{margin-bottom:10px}
+.prompt-item .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.grid2 .field,.grid3 .field{margin-bottom:10px}
+.mode{display:none}
+.mode.active{display:block}
+.drop{border:1.5px dashed #dbbdc6;border-radius:14px;background:linear-gradient(145deg,#fdf8f8,#fbf4ef);padding:14px;text-align:center;color:#9a7d8a;cursor:pointer;transition:.15s;margin-bottom:12px}
+.drop:hover,.drop.over{border-color:#d67f98;background:#fff7f8;color:#b75471}
+.drop b{display:block;color:#805e71;font-size:13px;margin-bottom:2px}
+.drop small{font-size:11px}
+.i2i-preview{display:none;position:relative;border-radius:14px;overflow:hidden;border:1px solid #e6d8de;margin-bottom:12px;background:#f6eff1}
+.i2i-preview.on{display:block}
+.i2i-preview img{display:block;width:100%;max-height:225px;object-fit:contain;background:repeating-conic-gradient(#f3eaed 0 25%,#fbf6f4 0 50%) 50%/18px 18px}
+.i2i-preview .filebar{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#fffaf8;font-size:11px;color:var(--muted);border-top:1px solid #eee0e4}
+.filebar .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.slider-row{display:flex;align-items:center;gap:10px}
+input[type=range]{flex:1;accent-color:var(--rose)}
+output.badge{min-width:44px;text-align:center;border:1px solid var(--line);border-radius:8px;padding:2px 6px;font-size:12px;color:#8a5265;background:#fff}
+.seed-row{display:flex;gap:6px}
+.seed-row input{flex:1;min-width:0}
+.seed-row button{padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#8a6277}
+.generate{width:100%;border:0;border-radius:13px;padding:12px 18px;margin-top:4px;color:#fff;font-weight:800;font-size:14px;letter-spacing:1.5px;
+  background:linear-gradient(135deg,#dc718e,#bd4d70);box-shadow:0 9px 22px rgba(188,76,110,.28);transition:.15s}
+.generate:hover{filter:brightness(1.05)}
+.generate:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.hint{font-size:11px;color:#a0959e;line-height:1.5;margin-top:8px}
+.result{padding:18px;min-height:650px;display:flex;flex-direction:column}
+.result-head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.result-head h2{margin:0;font-size:15px;color:#513a4b}
+.result-head .spacer{flex:1}
+.result-head .tiny{font-size:11px;color:#9c9099}
+.stage{flex:1;min-height:430px;border-radius:15px;border:1px solid #eee1e4;background:
+  radial-gradient(ellipse at 50% 20%,#fffdfb,#faf3f2 60%,#f6edef);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;overflow:auto;position:relative}
+.stage .empty{text-align:center;color:#a897a1}
+.stage .empty .big{font-size:54px;line-height:1.2;margin-bottom:12px;filter:saturate(.8);opacity:.9}
+.stage .empty b{display:block;color:#7f6a78;font-size:14px;font-weight:600;margin-bottom:4px}
+.stage .empty span{font-size:12px}
+.progress-box{width:min(460px,90%);text-align:center;color:#806b79}
+.spinner{width:34px;height:34px;border-radius:50%;border:3px solid #f0dbe2;border-top-color:#cf617c;margin:0 auto 12px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-track{height:7px;border-radius:99px;background:#f0e1e5;overflow:hidden;margin-top:10px}
+.progress-track i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#e593a8,#c45776);transition:width .3s}
+.progress-text{font-size:12px;margin-top:8px;color:#9a7887;word-break:break-word}
+.stage.error .progress-box{color:#b14e5d}
+.result-grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:flex-start;width:100%}
+.result-item{display:flex;flex-direction:column;gap:10px;align-items:center;max-width:100%}
+.result-item img{display:block;max-width:100%;max-height:68vh;border-radius:12px;box-shadow:0 8px 30px rgba(67,40,55,.16);background:#fff}
+.result-meta{font-size:12px;color:#8b7b87;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+.mini{border:1px solid var(--line);border-radius:9px;padding:4px 10px;background:#fff;color:#70556a;text-decoration:none;font-size:12px}
+.mini:hover{border-color:#dcaeb9;color:var(--rose2)}
+.result-foot{margin-top:10px;font-size:11px;color:#a69aa4;text-align:center}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(43,28,40,.35);display:none;align-items:center;justify-content:center;padding:16px}
+.modal.on{display:flex}
+.modal .box{width:min(480px,100%);background:#fffdfb;border-radius:18px;padding:20px;box-shadow:0 25px 70px rgba(43,25,36,.25);border:1px solid #eadfe0}
+.modal h3{margin:0 0 8px;font-size:16px;color:#4f3748}
+.modal p{margin:0 0 10px;color:#8f7f8a;font-size:12px}
+.modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.modal .btn{border:1px solid var(--line);border-radius:10px;padding:7px 16px;background:#fff;color:#6d5266}
+.modal .btn.primary{background:var(--rose);border-color:var(--rose);color:#fff}
+@media (max-width:900px){.wrap{grid-template-columns:1fr;padding:16px}.result{min-height:auto}.stage{min-height:330px}.top{gap:10px;padding:10px 14px;flex-wrap:wrap}.brand small{display:none}.tabs{order:3;width:100%;justify-content:center}.result-item img{max-height:55vh}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="bloom">❀</span><span>梨花</span><small>本地绘图</small></div>
+  <div class="tabs" role="tablist">
+    <button class="tab active" id="tabT2I" data-tab="t2i" role="tab">文生图</button>
+    <button class="tab" id="tabI2I" data-tab="i2i" role="tab">图生图</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="status" id="conn"><i></i><span id="connText">连接中…</span></span>
+  <button class="ghost" id="backendBtn" type="button" title="配置本地模型后端地址">后端</button>
+</header>
+
+<main class="wrap">
+  <section class="card controls">
+    <div class="field">
+      <label for="modelSel">模型</label>
+      <select id="modelSel"><option value="">默认模型（由后端决定）</option></select>
+    </div>
+
+    <!-- 文生图 -->
+    <div class="mode active" id="modeT2I">
+      <h1 class="section-title">文生图</h1>
+      <div class="prompt-item"><div class="lab"><span>正向提示词</span><span id="t2iPosCount">0</span></div><textarea id="t2iPrompt" placeholder="描述你想看到的画面，中英文都可以"></textarea></div>
+      <div class="prompt-item"><div class="lab"><span>反向提示词（可选）</span><span id="t2iNegCount">0</span></div><textarea id="t2iNeg" placeholder="不想出现的内容：lowres, blurry, watermark..."></textarea></div>
+      <div class="grid2">
+        <div class="field"><label for="t2iW">宽度</label><input id="t2iW" type="number" min="64" max="4096" step="8" value="1024"></div>
+        <div class="field"><label for="t2iH">高度</label><input id="t2iH" type="number" min="64" max="4096" step="8" value="1024"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="t2iSteps">步数</label><input id="t2iSteps" type="number" min="1" max="200" value="28"></div>
+        <div class="field"><label for="t2iCfg">CFG</label><input id="t2iCfg" type="number" min="0" max="30" step="0.5" value="3.5"></div>
+        <div class="field"><label for="t2iSeed">种子</label><div class="seed-row"><input id="t2iSeed" type="text" inputmode="numeric" placeholder="随机"><button type="button" id="t2iDice" title="随机种子">🎲</button></div></div>
+      </div>
+      <button class="generate" id="t2iGo" type="button">开始绘制</button>
+      <div class="hint">种子留空或点骰子随机；模型留「默认模型」时由后端决定。</div>
+    </div>
+
+    <!-- 图生图 -->
+    <div class="mode" id="modeI2I">
+      <h1 class="section-title">图生图</h1>
+      <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="选择或拖入参考图">
+        <b>拖入参考图 / 点击选择图片</b>
+        <small>支持 PNG / JPG / WebP，作为图生图输入</small>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <div class="i2i-preview" id="i2iPreview">
+        <img id="i2iImg" alt="参考图预览">
+        <div class="filebar"><span class="name" id="i2iName"></span><button type="button" class="ghost" id="i2iClear">移除</button></div>
+      </div>
+      <div class="prompt-item"><div class="lab"><span>正向提示词</span><span id="i2iPosCount">0</span></div><textarea id="i2iPrompt" placeholder="描述你希望如何修改参考图"></textarea></div>
+      <div class="prompt-item"><div class="lab"><span>反向提示词（可选）</span><span id="i2iNegCount">0</span></div><textarea id="i2iNeg" placeholder="不想出现的内容…"></textarea></div>
+      <div class="field"><label for="denoise">重绘强度（越大改动越大）</label><div class="slider-row"><input id="denoise" type="range" min="0.05" max="1" step="0.05" value="0.55"><output class="badge" id="denoiseVal">0.55</output></div></div>
+      <div class="grid2">
+        <div class="field"><label for="i2iW">宽度</label><input id="i2iW" type="number" min="64" max="4096" step="8" value="1024"></div>
+        <div class="field"><label for="i2iH">高度</label><input id="i2iH" type="number" min="64" max="4096" step="8" value="1024"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="i2iSteps">步数</label><input id="i2iSteps" type="number" min="1" max="200" value="28"></div>
+        <div class="field"><label for="i2iCfg">CFG</label><input id="i2iCfg" type="number" min="0" max="30" step="0.5" value="3.5"></div>
+        <div class="field"><label for="i2iSeed">种子</label><div class="seed-row"><input id="i2iSeed" type="text" inputmode="numeric" placeholder="随机"><button type="button" id="i2iDice" title="随机种子">🎲</button></div></div>
+      </div>
+      <button class="generate" id="i2iGo" type="button">开始重绘</button>
+      <div class="hint">参考图会以 data URL 发送给你的本地后端，不上传第三方。</div>
+    </div>
+  </section>
+
+  <section class="card result">
+    <div class="result-head"><h2 id="resultTitle">作品</h2><span class="spacer"></span><span class="tiny" id="resultSub"></span></div>
+    <div class="stage" id="stage">
+      <div class="empty"><div class="big">❀</div><b>还没有作品</b><span>选好模式，写好提示词，点「开始绘制」</span></div>
+    </div>
+    <div class="result-foot" id="resultFoot">梨花 · 本地绘图</div>
+  </section>
+</main>
+
+<div class="modal" id="backendMask">
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="backendTitle">
+    <h3 id="backendTitle">本地模型后端</h3>
+    <p>填写你的本地模型后端地址。保存后会重新检测连接并读取模型列表。</p>
+    <div class="field"><label for="backendInput">后端地址</label><input id="backendInput" type="text" placeholder="http://127.0.0.1:7861"></div>
+    <div class="hint">后端需要实现 <code>BOT_GUIDE.md</code> 里的接口。</div>
+    <div class="actions"><button class="btn" id="backendCancel" type="button">取消</button><button class="btn primary" id="backendSave" type="button">保存并连接</button></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function(){
+  'use strict';
+  const CFG = window.LIHUA_CONFIG || {};
+  const DEFAULTS = Object.assign({width:1024,height:1024,steps:28,cfg:3.5,denoise:0.55}, CFG.defaults || {});
+  const LS_BASE = 'lihua.backend.v1';
+  const $ = (id)=>document.getElementById(id);
+  let apiBase = '';
+  let activeTab = 't2i';
+  let i2iImage = null, i2iFileName = '';
+  let busy = false, pollTimer = null, healthTimer = null;
+  let currentImages = [];
+
+  function normalizeBase(v){
+    v = String(v || '').trim();
+    if (!v) v = CFG.defaultBackend || 'http://127.0.0.1:7861';
+    if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+    return v.replace(/\/+$/, '');
+  }
+  try{ apiBase = normalizeBase(localStorage.getItem(LS_BASE) || CFG.defaultBackend); }
+  catch(e){ apiBase = normalizeBase(CFG.defaultBackend); }
+
+  function setConn(state, text){
+    const el = $('conn');
+    el.classList.remove('ok','bad','busy');
+    if (state) el.classList.add(state);
+    $('connText').textContent = text;
+  }
+  async function fetchJson(url, opts, timeoutMs){
+    const ctl = new AbortController();
+    const t = setTimeout(()=>ctl.abort(), timeoutMs || 12000);
+    try{
+      const r = await fetch(url, Object.assign({cache:'no-store'}, opts || {}, {signal:ctl.signal}));
+      let j = null;
+      try{ j = await r.json(); }catch(e){}
+      if (!r.ok){
+        const msg = (j && (j.message || j.error || j.detail)) || ('HTTP ' + r.status);
+        throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+      return j;
+    } finally { clearTimeout(t); }
+  }
+  async function checkHealth(){
+    setConn('busy','连接中…');
+    try{
+      await fetchJson(apiBase + '/health', null, 3500);
+      setConn('ok','后端已连接');
+      await loadModels();
+    }catch(e){
+      setConn('bad','后端未连接');
+    }
+  }
+  async function loadModels(){
+    const sel = $('modelSel');
+    const prev = sel.value;
+    let items = [];
+    try{
+      const j = await fetchJson(apiBase + '/models', null, 6000);
+      const arr = Array.isArray(j) ? j : (j && (j.models || j.data));
+      if (Array.isArray(arr)) items = arr;
+    }catch(e){}
+    sel.innerHTML = '';
+    const def = document.createElement('option'); def.value = ''; def.textContent = '默认模型（由后端决定）'; sel.appendChild(def);
+    const seen = new Set(['']);
+    items.forEach(function(it){
+      const id = String(typeof it === 'string' ? it : (it && (it.id || it.name || it.model)) || '').trim();
+      if (!id || seen.has(id)) return; seen.add(id);
+      const o = document.createElement('option'); o.value = id;
+      o.textContent = String(typeof it === 'string' ? it : (it.label || it.name || it.title || id));
+      sel.appendChild(o);
+    });
+    if (seen.has(prev)) sel.value = prev;
+  }
+
+  function setTab(tab){
+    activeTab = tab;
+    document.querySelectorAll('.tab').forEach(function(b){ b.classList.toggle('active', b.dataset.tab === tab); });
+    $('modeT2I').classList.toggle('active', tab === 't2i');
+    $('modeI2I').classList.toggle('active', tab === 'i2i');
+  }
+  function updateCount(inputId, outId){ $(outId).textContent = String(($(inputId).value || '').length); }
+  ['t2iPrompt','t2iNeg','i2iPrompt','i2iNeg'].forEach(function(id){
+    const out = id.replace('Prompt','PosCount').replace('Neg','NegCount');
+    // explicit mapping (IDs are t2iPrompt/t2iNeg/i2iPrompt/i2iNeg)
+  });
+  $('t2iPrompt').addEventListener('input', ()=>updateCount('t2iPrompt','t2iPosCount'));
+  $('t2iNeg').addEventListener('input', ()=>updateCount('t2iNeg','t2iNegCount'));
+  $('i2iPrompt').addEventListener('input', ()=>updateCount('i2iPrompt','i2iPosCount'));
+  $('i2iNeg').addEventListener('input', ()=>updateCount('i2iNeg','i2iNegCount'));
+
+  function num(id, fallback){ const v = Number($(id).value); return Number.isFinite(v) ? v : fallback; }
+  function seedOf(id){ const raw = String($(id).value || '').trim(); if (!raw) return null; const n = Number(raw); if (!Number.isFinite(n) || n < 0 || Math.floor(n) !== n) throw new Error('种子需要是非负整数，或留空随机'); return n; }
+  function commonPayload(prefix, prompt, negative){
+    const w = num(prefix+'W', DEFAULTS.width), h = num(prefix+'H', DEFAULTS.height);
+    const steps = num(prefix+'Steps', DEFAULTS.steps), cfg = num(prefix+'Cfg', DEFAULTS.cfg);
+    if (!(w >= 64 && w <= 4096 && h >= 64 && h <= 4096)) throw new Error('宽高需要在 64–4096 之间');
+    if (!(steps >= 1 && steps <= 200)) throw new Error('步数需要在 1–200 之间');
+    if (!(cfg >= 0 && cfg <= 30)) throw new Error('CFG 需要在 0–30 之间');
+    return {model: ($('modelSel').value || null), prompt: prompt, negative: negative || '', width: Math.round(w), height: Math.round(h), steps: Math.round(steps), cfg: cfg, seed: seedOf(prefix+'Seed')};
+  }
+
+  function setBusy(b){
+    busy = b;
+    $('t2iGo').disabled = b; $('i2iGo').disabled = b;
+    if (b){ $('t2iGo').textContent = '正在绘制…'; $('i2iGo').textContent = '正在重绘…'; }
+    else { $('t2iGo').textContent = '开始绘制'; $('i2iGo').textContent = '开始重绘'; }
+  }
+  function stopPoll(){ if (pollTimer){ clearTimeout(pollTimer); pollTimer = null; } }
+  function showEmpty(){
+    $('stage').className = 'stage';
+    $('stage').innerHTML = '<div class="empty"><div class="big">❀</div><b>还没有作品</b><span>选好模式，写好提示词，点「开始绘制」</span></div>';
+    $('resultSub').textContent = ''; $('resultFoot').textContent = '梨花 · 本地绘图';
+  }
+  function showProgress(pct, text){
+    $('stage').className = 'stage';
+    $('stage').innerHTML = '<div class="progress-box"><div class="spinner"></div><div class="progress-title">正在生成，请稍候…</div><div class="progress-track"><i id="progressBar"></i></div><div class="progress-text" id="progressText"></div></div>';
+    updateProgress(pct, text);
+  }
+  function updateProgress(pct, text){
+    const bar = $('progressBar'); if (bar && Number.isFinite(Number(pct))) bar.style.width = Math.max(0, Math.min(100, Number(pct))) + '%';
+    const t = $('progressText'); if (t && text) t.textContent = text;
+  }
+  function resolveImage(src){
+    src = String(src || '');
+    if (!src) return '';
+    if (/^(data:|blob:|https?:)/i.test(src)) return src;
+    return apiBase + (src.charAt(0) === '/' ? src : '/' + src);
+  }
+  function renderResult(j, kind){
+    const imgs = Array.isArray(j && j.images) ? j.images : (j && j.image ? [j.image] : []);
+    if (!imgs.length){ showError('后端已完成，但没有返回图片'); setBusy(false); return; }
+    currentImages = imgs.map(function(x){ return resolveImage(typeof x === 'string' ? x : (x && (x.url || x.src)) || ''); }).filter(Boolean);
+    $('stage').className = 'stage';
+    $('stage').innerHTML = '<div class="result-grid" id="resultGrid"></div>';
+    $('resultTitle').textContent = kind === 'i2i' ? '图生图结果' : '文生图结果';
+    $('resultSub').textContent = (j && j.seed !== undefined && j.seed !== null) ? ('seed ' + j.seed) : '';
+    $('resultFoot').textContent = '原图由本地后端生成 · ' + new Date().toLocaleTimeString();
+    const grid = $('resultGrid');
+    currentImages.forEach(function(src, i){
+      const item = document.createElement('div'); item.className = 'result-item';
+      const img = document.createElement('img'); img.src = src; img.alt = '生成结果';
+      const meta = document.createElement('div'); meta.className = 'result-meta';
+      const a = document.createElement('a'); a.className = 'mini'; a.href = src; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '打开原图';
+      const dl = document.createElement('a'); dl.className = 'mini'; dl.href = src; dl.download = 'lihua-' + Date.now() + '-' + (i+1) + '.png'; dl.textContent = '保存图片';
+      meta.appendChild(a); meta.appendChild(dl);
+      item.appendChild(img); item.appendChild(meta); grid.appendChild(item);
+    });
+    setBusy(false);
+  }
+  function showError(msg){
+    $('stage').className = 'stage error';
+    $('stage').innerHTML = '<div class="empty"><div class="big">🥀</div><b>这次没有成功</b><span id="errText"></span></div>';
+    $('errText').textContent = String(msg || '未知错误');
+    $('resultSub').textContent = ''; $('resultFoot').textContent = '检查后端连接后重试';
+    setBusy(false);
+  }
+  async function pollTask(id, kind){
+    const started = Date.now();
+    let failures = 0;
+    const tick = async function(){
+      if (!busy) return;
+      if (Date.now() - started > 15 * 60 * 1000){ stopPoll(); showError('等了 15 分钟还没完成，已停止等待'); return; }
+      try{
+        const j = await fetchJson(apiBase + '/tasks/' + encodeURIComponent(id), null, 10000);
+        failures = 0;
+        const st = String((j && j.status) || 'running').toLowerCase();
+        const pct = j && j.progress !== undefined ? Number(j.progress) : undefined;
+        if (st === 'done' || st === 'completed' || st === 'success' || (j && Array.isArray(j.images))){
+          stopPoll(); renderResult(j, kind); return;
+        }
+        if (st === 'error' || st === 'failed' || st === 'cancelled'){
+          stopPoll(); showError((j && (j.error || j.message)) || '后端生成失败'); return;
+        }
+        updateProgress(pct, (j && j.message) || (st === 'queued' ? '排队中…' : '生成中…'));
+      }catch(e){
+        failures++;
+        if (failures >= 3){ stopPoll(); showError('查询任务状态失败：' + e.message); return; }
+      }
+      pollTimer = setTimeout(tick, 850);
+    };
+    tick();
+  }
+  async function submit(kind){
+    if (busy) return;
+    try{
+      const prefix = kind === 'i2i' ? 'i2i' : 't2i';
+      const prompt = $(prefix + 'Prompt').value.trim();
+      const negative = $(prefix + 'Neg').value.trim();
+      if (!prompt){ showError('请先写正向提示词'); $(prefix + 'Prompt').focus(); return; }
+      if (kind === 'i2i' && !i2iImage){ showError('请先选择参考图'); return; }
+      const payload = commonPayload(prefix, prompt, negative);
+      if (kind === 'i2i'){ payload.image = i2iImage; payload.denoise = Number($('denoise').value || DEFAULTS.denoise); }
+      setBusy(true); stopPoll();
+      $('resultTitle').textContent = kind === 'i2i' ? '图生图' : '文生图';
+      showProgress(0, '已提交给本地后端…');
+      const j = await fetchJson(apiBase + (kind === 'i2i' ? '/img2img' : '/txt2img'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}, 60000);
+      if (j && Array.isArray(j.images)){ renderResult(j, kind); return; }
+      const id = j && (j.task_id || j.taskId || j.id);
+      if (!id){ showError('后端没有返回 task_id 或 images'); return; }
+      updateProgress(j.progress, j.message || '任务已创建，等待后端生成…');
+      pollTask(id, kind);
+    }catch(e){
+      if (e && e.name === 'AbortError') showError('后端响应超时；请确认本地桥接已启动并且地址正确');
+      else showError(e && e.message ? e.message : String(e));
+    }
+  }
+
+  // 参考图
+  function setI2IFile(file){
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')){ alert('请选择图片文件'); return; }
+    if (file.size > 30 * 1024 * 1024){ alert('图片超过 30MB，请压缩后再试'); return; }
+    const reader = new FileReader();
+    reader.onload = function(){
+      i2iImage = String(reader.result || ''); i2iFileName = file.name || '参考图';
+      $('i2iImg').src = i2iImage;
+      $('i2iName').textContent = i2iFileName + ' · ' + Math.round(file.size / 1024) + ' KB';
+      $('i2iPreview').classList.add('on');
+      $('dropZone').style.display = 'none';
+    };
+    reader.onerror = function(){ alert('读取图片失败'); };
+    reader.readAsDataURL(file);
+  }
+  function clearI2I(){
+    i2iImage = null; i2iFileName = '';
+    $('i2iImg').removeAttribute('src');
+    $('i2iPreview').classList.remove('on');
+    $('dropZone').style.display = '';
+    $('fileInput').value = '';
+  }
+  $('dropZone').addEventListener('click', ()=>$('fileInput').click());
+  $('dropZone').addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('fileInput').click(); } });
+  $('fileInput').addEventListener('change', function(){ if (this.files && this.files[0]) setI2IFile(this.files[0]); });
+  ['dragenter','dragover'].forEach(function(ev){ $('dropZone').addEventListener(ev, function(e){ e.preventDefault(); this.classList.add('over'); }); });
+  ['dragleave','drop'].forEach(function(ev){ $('dropZone').addEventListener(ev, function(e){ e.preventDefault(); this.classList.remove('over'); }); });
+  $('dropZone').addEventListener('drop', function(e){ const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setI2IFile(f); });
+  $('i2iClear').addEventListener('click', clearI2I);
+
+  // 事件
+  $('tabT2I').addEventListener('click', ()=>setTab('t2i'));
+  $('tabI2I').addEventListener('click', ()=>setTab('i2i'));
+  $('t2iGo').addEventListener('click', ()=>submit('t2i'));
+  $('i2iGo').addEventListener('click', ()=>submit('i2i'));
+  $('t2iDice').addEventListener('click', ()=>{ $('t2iSeed').value = String(Math.floor(Math.random()*2147483647)); });
+  $('i2iDice').addEventListener('click', ()=>{ $('i2iSeed').value = String(Math.floor(Math.random()*2147483647)); });
+  $('denoise').addEventListener('input', ()=>{ $('denoiseVal').textContent = Number($('denoise').value).toFixed(2); });
+  $('backendBtn').addEventListener('click', ()=>{ $('backendInput').value = apiBase; $('backendMask').classList.add('on'); setTimeout(()=>$('backendInput').focus(), 30); });
+  $('backendCancel').addEventListener('click', ()=>$('backendMask').classList.remove('on'));
+  $('backendMask').addEventListener('click', function(e){ if (e.target === this) this.classList.remove('on'); });
+  $('backendSave').addEventListener('click', function(){
+    apiBase = normalizeBase($('backendInput').value);
+    try{ localStorage.setItem(LS_BASE, apiBase); }catch(e){}
+    $('backendMask').classList.remove('on');
+    checkHealth();
+  });
+  $('backendInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('backendSave').click(); });
+
+  // 初始化默认值
+  function initDefaults(){
+    const set = function(id, v){ if ($(id)) $(id).value = String(v); };
+    ['t2i','i2i'].forEach(function(p){ set(p+'W', DEFAULTS.width); set(p+'H', DEFAULTS.height); set(p+'Steps', DEFAULTS.steps); set(p+'Cfg', DEFAULTS.cfg); });
+    $('denoise').value = String(DEFAULTS.denoise); $('denoiseVal').textContent = Number(DEFAULTS.denoise).toFixed(2);
+    ['t2iPrompt','t2iNeg','i2iPrompt','i2iNeg'].forEach(function(id){ $(id).dispatchEvent(new Event('input')); });
+  }
+  initDefaults();
+  checkHealth();
+  healthTimer = setInterval(function(){ if (!busy) checkHealth(); }, 12000);
+})();
+</script>
+</body>
+</html>

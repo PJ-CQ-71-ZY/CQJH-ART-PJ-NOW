@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>落尘计划 · 黑洞预览</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#02030a;color:#dcecff;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#0d1730 0%,#04081a 46%,#010208 100%)}
+#stage canvas{display:block;width:100%;height:100%;outline:none;cursor:grab;filter:drop-shadow(0 0 22px rgba(100,160,255,.20))}
+#stage canvas:active{cursor:grabbing}
+.badge{position:fixed;left:18px;top:16px;z-index:5;pointer-events:none;font-size:13px;letter-spacing:.8px;color:#d8e8ff;background:rgba(5,11,24,.52);border:1px solid rgba(135,170,255,.18);border-radius:999px;padding:7px 14px;backdrop-filter:blur(8px)}
+.badge em{font-style:normal;color:#8fa7c9;font-size:11px;margin-left:8px}
+.hint{position:fixed;right:18px;bottom:16px;z-index:5;pointer-events:none;font-size:12px;color:#9fb3d6cc;letter-spacing:.4px;background:rgba(5,11,24,.42);border:1px solid rgba(135,170,255,.12);border-radius:999px;padding:6px 13px}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;color:#bcd1f1;font-size:14px;letter-spacing:2px;background:radial-gradient(ellipse at center,#0a1326,#02030a 70%);transition:opacity .35s}
+#loading.hide{opacity:0;pointer-events:none}
+#err{position:fixed;inset:auto 16px 52px 16px;z-index:12;display:none;text-align:center;color:#ffb2bb;font-size:13px;background:rgba(30,10,16,.85);border:1px solid rgba(255,130,150,.35);border-radius:10px;padding:10px 14px}
+@media(max-width:600px){.badge{left:10px;top:10px;font-size:12px;padding:6px 11px}.hint{right:10px;bottom:10px;font-size:11px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="badge">落尘计划 · 黑洞预览 <em>测试中</em></div>
+<div class="hint">拖动 360° 旋转 · 滚轮 / 双指缩放</div>
+<div id="loading">正在加载黑洞…</div>
+<div id="err"></div>
+<script src="/plan3d/static/vendor/three.min.js"></script>
+<script src="/plan3d/static/vendor/GLTFLoader.js"></script>
+<script src="/plan3d/static/vendor/OrbitControls.js"></script>
+<script>
+(function(){
+  'use strict';
+  const stage=document.getElementById('stage');
+  const loading=document.getElementById('loading');
+  const errEl=document.getElementById('err');
+  let renderer,scene,camera,controls,root;
+  function showError(msg){ loading.classList.add('hide'); errEl.textContent=msg; errEl.style.display='block'; }
+  function init(){
+    scene=new THREE.Scene();
+    camera=new THREE.PerspectiveCamera(37, window.innerWidth/window.innerHeight, 0.05, 400);
+    camera.position.set(0, 2.35, 15.6);
+    renderer=new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    try{ renderer.outputEncoding=THREE.sRGBEncoding; }catch(e){}
+    try{ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15; }catch(e){}
+    stage.appendChild(renderer.domElement);
+    controls=new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.set(0,0,0);
+    controls.enableDamping=true; controls.dampingFactor=0.07;
+    controls.enablePan=false;
+    controls.rotateSpeed=0.65; controls.zoomSpeed=0.8;
+    controls.minDistance=3.2; controls.maxDistance=40;
+    controls.autoRotate=true; controls.autoRotateSpeed=0.42;
+    controls.update();
+    const loader=new THREE.GLTFLoader();
+    loader.load('/plan3d/static/blackhole.glb', function(gltf){
+      root=gltf.scene;
+      root.traverse(function(obj){
+        if(!obj.isMesh) return;
+        const name=String(obj.name||'');
+        let mat;
+        if(/GRIN|透镜/.test(name) || /日冕体积雾|真实体积散射/.test(name)){
+          obj.visible=false; return;
+        }
+        if(/事件视界|黑球/.test(name)){
+          mat=new THREE.MeshBasicMaterial({color:0x000000,side:THREE.DoubleSide});
+        } else if(/星云/.test(name)){
+          // 原 .blend 的星云是平面顶点色背景，网页里会露出矩形边界；用 CSS 深空渐变替代
+          obj.visible=false; return;
+        } else if(/星点/.test(name)){
+          mat=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
+          obj.renderOrder=2;
+        } else if(/吸积盘|日冕|环丝|底光/.test(name)){
+          const dim=/底光/.test(name);
+          mat=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:dim?0.56:0.98,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
+          obj.renderOrder=dim?1:3;
+        } else {
+          mat=new THREE.MeshBasicMaterial({color:0x0a0f1c,side:THREE.DoubleSide});
+        }
+        obj.material=mat;
+        obj.frustumCulled=false;
+      });
+      scene.add(root);
+      loading.classList.add('hide');
+      setTimeout(function(){ try{loading.style.display='none';}catch(e){} }, 500);
+    }, function(xhr){
+      if(xhr && xhr.total){ loading.textContent='正在加载黑洞… '+Math.round(xhr.loaded/xhr.total*100)+'%'; }
+    }, function(err){
+      showError('黑洞模型加载失败：'+(err && err.message ? err.message : err));
+    });
+  }
+  function animate(){
+    requestAnimationFrame(animate);
+    try{ controls.update(); renderer.render(scene,camera); }catch(e){}
+  }
+  function onResize(){
+    if(!camera || !renderer) return;
+    camera.aspect=window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', function(){ setTimeout(onResize, 200); });
+  try{ init(); animate(); }catch(e){ showError('3D 初始化失败：'+(e && e.message ? e.message : e)); }
+})();
+</script>
+</body>
+</html>
