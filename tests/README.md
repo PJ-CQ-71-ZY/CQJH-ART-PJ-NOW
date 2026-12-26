@@ -9,6 +9,7 @@
 python tests/run_all.py              # 全部：构建同步 + 浏览器 + 桥接 + 插件
 python tests/run_all.py --skip-web   # 只跑 Python 侧（桥接 / 插件），无需 Node
 python tests/run_all.py --only web   # 只跑浏览器测试
+python tests/run_all.py --skip-python # 只跑构建校验 + 浏览器测试（不需要 Python 侧用例）
 python tests/run_all.py --only build # 只校验构建产物是否最新
 ```
 

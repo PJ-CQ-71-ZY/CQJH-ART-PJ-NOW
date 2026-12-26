@@ -89,7 +89,7 @@ def main():
 
     # ---------- 2. 浏览器测试 ----------
     web_dir = os.path.join(HERE, "web")
-    if not args.skip_web and not args.skip_python and args.only in (None, "web"):
+    if not args.skip_web and args.only in (None, "web"):
         node = shutil.which("node")
         if not node:
             results.append(("web/*", "SKIP", "未找到 node", 0))
