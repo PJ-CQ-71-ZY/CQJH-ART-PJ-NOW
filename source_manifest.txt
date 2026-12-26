@@ -1,3 +1,4 @@
+.gitignore
 apps/cangqiong/VERSION
 apps/cangqiong/app.py
 apps/cangqiong/icon.ico

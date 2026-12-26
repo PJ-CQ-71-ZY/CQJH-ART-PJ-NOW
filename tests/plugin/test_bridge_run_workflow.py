@@ -118,5 +118,65 @@ srv3.shutdown()
 canc = [e for e in emitted if e.get('kind') == 'gen_error' and '取消' in e.get('text', '')]
 check('stop during polling -> interrupt sent + cancelled', state['interrupted'] and len(canc) == 1, {'interrupted': state['interrupted'], 'emitted': emitted})
 check('stop clears _stop_ids and running_cmd', 'cid-stop' not in f_stop._stop_ids and f_stop._running_cmd == '', {'ids': list(f_stop._stop_ids), 'running': f_stop._running_cmd})
+# ---- error path: /prompt returns no prompt_id ----
+emitted.clear()
+class HNoPid(H):
+    def do_POST(self):
+        ln = int(self.headers.get('Content-Length') or 0); self.rfile.read(ln) if ln else b''
+        if self.path == '/prompt': return self._json({'error': 'invalid prompt'})
+        return super().do_POST()
+srv4 = ThreadingHTTPServer(('127.0.0.1', 0), HNoPid); port4 = srv4.server_address[1]
+threading.Thread(target=srv4.serve_forever, daemon=True).start()
+class FakeNoPid(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port4}'}
+FakeNoPid._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_nopid():
+    f = FakeNoPid(); await f._bridge_run_workflow(wf, 'cid-nopid', lambda s: None); return f
+f_np = asyncio.run(main_nopid())
+srv4.shutdown()
+errs = [e for e in emitted if e.get('kind') == 'gen_error']
+check('missing prompt_id -> gen_error (no prompt_id)', len(errs) == 1 and 'prompt_id' in errs[0].get('text', '') and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
+check('running_cmd cleared after missing prompt_id', f_np._running_cmd == '', repr(f_np._running_cmd))
+# ---- error path: /view download fails -> gen_error, no partial gen_done ----
+emitted.clear(); state['polls'] = 0
+class HViewFail(H):
+    def do_GET(self):
+        if self.path.startswith('/view?'):
+            self.send_response(500); self.send_header('Content-Length', '0'); self.end_headers(); return
+        return super().do_GET()
+srv5 = ThreadingHTTPServer(('127.0.0.1', 0), HViewFail); port5 = srv5.server_address[1]
+threading.Thread(target=srv5.serve_forever, daemon=True).start()
+class FakeViewFail(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port5}'}
+FakeViewFail._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_viewfail():
+    f = FakeViewFail(); await f._bridge_run_workflow(wf, 'cid-vf', lambda s: None); return f
+f_vf = asyncio.run(main_viewfail())
+srv5.shutdown()
+errs = [e for e in emitted if e.get('kind') == 'gen_error']
+check('/view failure -> gen_error, no gen_done', len(errs) == 1 and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
+check('running_cmd cleared after /view failure', f_vf._running_cmd == '', repr(f_vf._running_cmd))
+# ---- error path: entry has no output images -> gen_error ----
+emitted.clear(); state['polls'] = 0
+class HNoImg(H):
+    def do_GET(self):
+        if self.path.startswith('/history/pid-1'):
+            return self._json({'pid-1': {'status': {'status_str': 'success'}, 'outputs': {}}})
+        return super().do_GET()
+srv6 = ThreadingHTTPServer(('127.0.0.1', 0), HNoImg); port6 = srv6.server_address[1]
+threading.Thread(target=srv6.serve_forever, daemon=True).start()
+class FakeNoImg(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port6}'}
+FakeNoImg._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_noimg():
+    f = FakeNoImg(); await f._bridge_run_workflow(wf, 'cid-noimg', lambda s: None); return f
+f_ni = asyncio.run(main_noimg())
+srv6.shutdown()
+errs = [e for e in emitted if e.get('kind') == 'gen_error']
+check('no output images -> gen_error', len(errs) == 1 and '未产出图片' in errs[0].get('text', ''), emitted)
+check('running_cmd cleared after no output', f_ni._running_cmd == '', repr(f_ni._running_cmd))
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
