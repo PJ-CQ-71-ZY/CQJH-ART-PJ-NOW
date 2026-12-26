@@ -54,8 +54,8 @@
 | `tests/plugin/test_bridge_run_workflow.py` | 18 | 成功、执行失败、连接失败、空工作流、取消、缺少 prompt_id、`/view` 下载失败、无输出图片、状态清理 |
 | `tests/plugin/test_bridge_run_workflow.py` | 18 | 成功、执行失败、连接失败、空工作流、取消、缺少 prompt_id、`/view` 下载失败、无输出图片、状态清理 |
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
-| `tests/e2e/test_served_page.py` | 15 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标 |
-| **合计** | **159** | **10 项全过（2026-12-27 03:26 最后一次全量）** |
+| `tests/e2e/test_served_page.py` | 16 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标 |
+| **合计** | **160** | **10 项全过（2026-12-27 03:35 最后一次全量）** |
 
 ## 三、怎么复核
 

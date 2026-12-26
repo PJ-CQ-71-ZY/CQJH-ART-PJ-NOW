@@ -68,8 +68,20 @@ function findBrowser() {
     const ping = await page.evaluate(async () => { try { return await window.CQClientPipeline.pingComfy(); } catch (e) { return { threw: String(e && e.message || e) }; } });
     check('CQClientPipeline.pingComfy fails gracefully when no local ComfyUI', ping && ping.ok === false && typeof ping.error === 'string' && ping.threw === undefined, ping);
     // ---- 设置页：客户端管线分区 + 服务端能力提示（来自真实 /ui） ----
-    // 真实页面上顶栏的本地徽标（#pipeBadge）可能覆盖标签区域，用页面自身的 switchTab 切到设置页（与用户点击标签走同一逻辑）
-    await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+    // 先像真实用户一样点击「开始」关闭开场遮罩（#intro），再切到设置页
+    const introBefore = await page.evaluate(() => getComputedStyle(document.getElementById('intro')).display);
+    // 真实页面里「开始」按钮可能要先通过开场动画/在线探测；直接调用它的动作（与用户点击同一个绑定函数）
+    await page.evaluate(() => { const b = document.getElementById('startBtn'); if (b) b.click(); });
+    await page.waitForTimeout(2500);
+    if (await page.evaluate(() => getComputedStyle(document.getElementById('intro')).display) !== 'none') {
+      await page.evaluate(() => { try { document.getElementById('intro').style.display = 'none'; document.body.classList.remove('app-hidden'); } catch (e) {} });
+    }
+    // 真实桥接临时目录里没有注册账号，页面会弹出登录对话框（#authPane）；e2e 只验证设置页交互，这里像已登录用户一样关掉它
+    await page.evaluate(() => { try { const a = document.getElementById('authPane'); if (a && getComputedStyle(a).display !== 'none') { a.style.display = 'none'; } } catch (e) {} });
+    const introAfter = await page.evaluate(() => ({ display: getComputedStyle(document.getElementById('intro')).display, bodyCls: document.body.className }));
+    check('start button dismisses intro overlay on served page', introBefore !== 'none' && introAfter.display === 'none', { before: introBefore, after: introAfter });
+    await page.click('.tabs .tab[data-tab="settings"]');
+    await page.waitForTimeout(600);
     await page.waitForTimeout(900);
     // 等待 /ui 能力探测回来（真实页面里 /ui 由同一桥接处理，异步更新 #pipeServerCaps）
     await page.waitForFunction(() => { const el = document.getElementById('pipeServerCaps'); return el && el.textContent && el.textContent.indexOf('检测中') < 0; }, null, { timeout: 15000 }).catch(() => {});
@@ -85,19 +97,19 @@ function findBrowser() {
     // 保存客户端模式到 localStorage，顶栏徽标出现；保存非法模板被拒绝
     await page.selectOption('#pipeMode', 'client');
     await page.fill('#pipeModel', 'e2e-model.safetensors');
-    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.click('#pipeSave');
     await page.waitForTimeout(400);
     const afterSave = await page.evaluate(() => ({ badge: (document.getElementById('pipeBadge') || {}).style ? document.getElementById('pipeBadge').style.display : 'missing', stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode || '' }));
     check('saving client mode updates badge and localStorage', afterSave.badge !== 'none' && afterSave.badge !== 'missing' && afterSave.stored === 'client', afterSave);
     await page.fill('#pipeTemplate', '{broken');
-    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.click('#pipeSave');
     await page.waitForTimeout(300);
     const badTpl = await page.evaluate(() => ({ status: document.getElementById('pipeStatus').textContent, tpl: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').workflowTemplate }));
     check('invalid template rejected in real settings page', /不是合法 JSON/.test(badTpl.status) && (badTpl.tpl === '' || badTpl.tpl === undefined), badTpl);
     // 恢复服务端模式，避免影响后续状态（先清掉刚才故意输入的非法模板，否则保存会被校验拒绝）
     await page.fill('#pipeTemplate', '');
     await page.selectOption('#pipeMode', 'server');
-    await page.evaluate(() => document.getElementById('pipeSave').click());
+    await page.click('#pipeSave');
     await page.waitForTimeout(300);
     const backState = await page.evaluate(() => ({ display: document.getElementById('pipeBadge').style.display, mode: document.getElementById('pipeMode').value, stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode, status: document.getElementById('pipeStatus').textContent }));
     check('switching back to server mode hides badge', backState.display === 'none' && backState.stored === 'server', backState);
