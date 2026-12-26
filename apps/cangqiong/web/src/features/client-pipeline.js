@@ -73,10 +73,31 @@
 
   async function comfyFetch(path, opts, timeoutMs) {
     var ctl = new AbortController();
-    var t = setTimeout(function () { ctl.abort(); }, timeoutMs || 8000);
+    var timedOut = false;
+    var t = setTimeout(function () { timedOut = true; ctl.abort(); }, timeoutMs || 8000);
     try {
-      var r = await fetch(base() + path, Object.assign({ cache: 'no-store', signal: ctl.signal }, opts || {}));
-      if (!r.ok) { var m = 'HTTP ' + r.status; try { var j = await r.json(); m = (j && (j.error && (j.error.message || j.error))) || m; } catch (e) {} throw new Error(String(m)); }
+      var r;
+      try {
+        r = await fetch(base() + path, Object.assign({ cache: 'no-store', signal: ctl.signal }, opts || {}));
+      } catch (e) {
+        if (timedOut) throw new Error('请求本地 ComfyUI 超时（' + path + '，' + Math.round((timeoutMs || 8000) / 1000) + ' 秒）');
+        throw new Error('无法连接本地 ComfyUI（' + base() + '）：请确认 ComfyUI 已启动、地址正确，并在启动参数加 --enable-cors-header "*"');
+      }
+      if (!r.ok) {
+        var m = 'HTTP ' + r.status;
+        try {
+          var j = await r.json();
+          if (j && j.error) {
+            var err = j.error;
+            if (err && err.message) {
+              m = String(err.message);
+              if (err.type === 'prompt_outputs_failed_validation') m = '工作流校验失败：' + m + '（请检查 Checkpoint 名称或节点参数）';
+              else if (err.details) m += '：' + String(err.details).slice(0, 160);
+            } else { m = String(err); }
+          }
+        } catch (e) {}
+        throw new Error(String(m));
+      }
       return r;
     } finally { clearTimeout(t); }
   }

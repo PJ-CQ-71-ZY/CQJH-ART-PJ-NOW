@@ -106,6 +106,27 @@ function finish(out, errors) {
   const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
   check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
   check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- error path: ComfyUI validation error surfaces in UI ----
+  await page.route('http://127.0.0.1:8188/prompt', async route => {
+    if (global.__failNextPrompt) { global.__failNextPrompt = false; return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { type: 'prompt_outputs_failed_validation', message: 'Prompt outputs failed validation', details: 'CheckpointLoaderSimple.ckpt_name: model not found' }, node_errors: {} }) }); }
+    return route.continue();
+  });
+  await page.route('http://127.0.0.1:8188/system_stats', async route => { if (global.__failNextStats) { global.__failNextStats = false; return route.abort('connectionrefused'); } return route.continue(); });
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.fill('#pos', 'validation error test');
+  global.__failNextPrompt = true;
+  await page.click('#genBtn');
+  await page.waitForTimeout(1200);
+  const errLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
+  check('comfy validation error surfaces with friendly message', /工作流校验失败/.test(errLogs) && /Prompt outputs failed validation/.test(errLogs), errLogs.slice(-160));
+  // ---- connection failure: /system_stats refused -> 测试连接 shows failure hint ----
+  await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(600);
+  global.__failNextStats = true;
+  await page.click('#pipeTest'); await page.waitForTimeout(900);
+  const stTxt = await page.textContent('#pipeStatus');
+  check('connection failure hint mentions ComfyUI startup / CORS', /连接失败/.test(stTxt), stTxt);
+  await page.click('.tabs .tab[data-tab="t2i"]'); await page.waitForTimeout(500);
   // ---- timeout path: workflow never finishes -> waitForImage times out with configured seconds ----
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(600);
