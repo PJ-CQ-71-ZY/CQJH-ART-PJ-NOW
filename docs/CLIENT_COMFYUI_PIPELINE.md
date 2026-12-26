@@ -94,7 +94,7 @@ python main.py --enable-cors-header "*"
 |---|---|---|
 | GET | `/client/status` | `{ok, server_side_inference:false, client_jobs, latest}` |
 | GET | `/client/jobs?limit=&offset=` | 已登记的工作流快照列表，返回 `{ok,total,jobs}`；`limit` 1–200（默认 200），`offset` 从最新往前跳过条数，默认 0 |
-| POST | `/client/submit` | 登记客户端已完成的生成：`{kind,prompt,negative,workflow,width,height,steps,cfg,seed,model,comfy_url,client}`；`workflow` 必填，返回 `{ok,id,status:"client_done"}`；工作流快照序列化后上限 512 KB（超出返回 413 `workflow_too_large`）；`width/height` 钳制到 16–16384、`steps` 1–200、`cfg` 0–100、`seed` 0–2^63 取整，非数值/bool/NaN 记为 null |
+| POST | `/client/submit` | 登记客户端已完成的生成：`{kind,prompt,negative,workflow,width,height,steps,cfg,seed,model,comfy_url,client}`；`workflow` 必填，返回 `{ok,id,status:"client_done"}`；工作流快照序列化后上限 512 KB（超出返回 413 `workflow_too_large`）；`width/height` 钳制到 16–16384、`steps` 1–200、`cfg` 0–100（显式 0 会保留）、`seed` 0–2^63 取整，非数值/bool/NaN 记为 null |
 | POST | `/client/result` | 上传客户端成品图：`{job_id,image:"data:image/png;base64,..."}`，返回 `{ok,file}`；仅接受 PNG/JPEG/WebP/GIF 的真实图片字节（魔数校验，否则 400 `not_an_image`），非法 base64 返回 400 `bad_image`，超过 25 MB 返回 413 `too_large`；存储于 `state/client_results/` |
 | GET | `/client/result/<file>` | 下载已登记的客户端成品图（需鉴权；按魔数返回 `image/png|jpeg|webp|gif`，并带 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: default-src 'none'; sandbox`） |
 | POST | `/client/gen` | （可选执行模式）把客户端构造的工作流入队，交给插件转发给服务端 ComfyUI；与 `/gen` 共用鉴权、生成限流桶（每用户 60 秒 10 次 / 1 小时 120 次，本机回环豁免）与队列上限（全站最多 5 个待生成） |
@@ -117,7 +117,7 @@ python main.py --enable-cors-header "*"
 }
 ```
 
-配置键：`cangqiong.clientPipeline.v1`。仅保存在当前浏览器；不写入服务端 `bot_ui.json`，不随 `/prefs` 同步。 读取/保存时会做清洗：`mode` 仅 `server|client`；`comfyUrl` 必须是 `http(s)://` 否则回退默认；`steps` 1–200、`cfg` 0–100、`width/height` 64–8192、`timeoutSec` 10–3600，非数值回落默认值；`uploadResult` 归一为布尔；`clientExec` 仅 `local|server`（默认 `local`）。
+配置键：`cangqiong.clientPipeline.v1`。仅保存在当前浏览器；不写入服务端 `bot_ui.json`，不随 `/prefs` 同步。 读取/保存时会做清洗：`mode` 仅 `server|client`；`comfyUrl` 必须是 `http(s)://` 否则回退默认；`steps` 1–200、`cfg` 0–100（显式 0 会保留）、`width/height` 64–8192、`timeoutSec` 10–3600，非数值回落默认值；`uploadResult` 归一为布尔；`clientExec` 仅 `local|server`（默认 `local`）。
 
 ## 7. 验证（全部在仓库 `tests/` 内，可移植）
 
@@ -125,7 +125,7 @@ python main.py --enable-cors-header "*"
 
 | 测试 | 覆盖 | 断言数 |
 |---|---|---|
-| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、排队进度（`/queue` 显示前面排队人数与执行中）、设置页服务端能力提示（读取 `/ui.client_pipeline`）、本地配置清洗（数值钳制、URL 协议校验、类型归一）、重定向加固（`redirect: error`，302 不被跟随）、纯本地模式网络隔离（服务端零 submit/result 调用）、工作流数值健壮性（非法/负种子随机化、steps<1 或非数值回落 20、cfg=0 保留）、图生图标签未选参考图时提示且不退化文生图、执行位置切换（设置页 `clientExec` 选择、服务端执行模式 POST `/client/gen` 入队且不直连本地 ComfyUI、服务端模式下带参考图生成给出明确提示且零网络请求、服务端模式下应急停堆走服务端 `/stop` 而不中断本地 ComfyUI、顶栏徽标随执行位置切换「本地 ComfyUI」/「服务端 ComfyUI」）、校验错误与连接失败提示、超时错误路径、本地 ComfyUI 执行失败（/history 报 error）与 /view 取图失败两条错误路径（提示错误、恢复按钮、不上传不登记） | 59 |
+| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、排队进度（`/queue` 显示前面排队人数与执行中）、设置页服务端能力提示（读取 `/ui.client_pipeline`）、本地配置清洗（数值钳制、URL 协议校验、类型归一）、重定向加固（`redirect: error`，302 不被跟随）、纯本地模式网络隔离（服务端零 submit/result 调用）、工作流数值健壮性（非法/负种子随机化、steps<1 或非数值回落 20、cfg=0 保留）、图生图标签未选参考图时提示且不退化文生图、执行位置切换（设置页 `clientExec` 选择、服务端执行模式 POST `/client/gen` 入队且不直连本地 ComfyUI、服务端模式下带参考图生成给出明确提示且零网络请求、服务端模式下应急停堆走服务端 `/stop` 而不中断本地 ComfyUI、顶栏徽标随执行位置切换「本地 ComfyUI」/「服务端 ComfyUI」）、校验错误与连接失败提示、超时错误路径、本地 ComfyUI 执行失败（/history 报 error）与 /view 取图失败两条错误路径（提示错误、恢复按钮、不上传不登记）、设置页保存 cfg=0 保留与空值回落 7 | 61 |
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览；上传失败路径（错误提示、按钮恢复、不发 `/prompt`、不登记快照） | 7 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
@@ -137,7 +137,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒）；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘、`bot_cmd.jsonl` 仅含浏览器入队的 1 条 `source: client_comfyui` 工作流命令） | 25 |
 
-合计 11 个测试项 / 200 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 11 个测试项 / 202 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

@@ -320,6 +320,22 @@ function finish(out, errors) {
   check('/view failure surfaces error (view failed) and restores button', /view failed/.test(viewState.logs) && /view failed/.test(viewState.progress) && viewState.disabled === false, { progress: viewState.progress.slice(0, 60), disabled: viewState.disabled });
   check('/view failure: nothing uploaded or registered', (global.__submitCount || 0) === beforeView.submit && (global.__resultCount || 0) === beforeView.result, { submitBefore: beforeView.submit, submitAfter: global.__submitCount || 0, resultBefore: beforeView.result, resultAfter: global.__resultCount || 0 });
   await page.unroute('http://127.0.0.1:8188/**', errHandler);
+  // ---- saving from settings UI preserves explicit cfg=0 (previously || 7 turned 0 into 7) ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.fill('#pipeCfg', '0');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  check('settings save keeps explicit cfg=0 (not coerced to 7)', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg) === 0, await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg));
+  await page.fill('#pipeCfg', '');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  check('empty cfg field falls back to 7 on save', await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg) === 7, await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')).cfg));
+  await page.fill('#pipeCfg', '7');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
