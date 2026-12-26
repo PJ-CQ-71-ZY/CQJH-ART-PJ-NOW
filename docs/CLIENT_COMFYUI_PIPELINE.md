@@ -29,7 +29,7 @@
    - **采样器 / 步数 / CFG**：默认 `euler / 20 / 7`；
    - **成品回传服务端登记**：勾选后会把成品图与工作流快照上传到桥接服务登记（服务端只保存不推理）；**取消勾选即纯本地模式**——成品只在本地显示，不调用 `/client/result`，也不调用 `/client/submit` 登记快照，生成数据不离开本机。 浏览器仍会维持原有的后台 `/out` 轮询（页面在线状态），但生成结果与工作流快照不会发往服务端。
 4. 可选：设置「等待超时(秒)」（默认 300，大图/慢卡可调大）；点「保存管线配置（仅本机）」（写入 `localStorage["cangqiong.clientPipeline.v1"]`），可点「测试 ComfyUI 连接」验证。
-5. 回到「文生图」，写提示词，点「生成图像」：此时不再调用服务端 `/gen`，而是把工作流提交到本地 ComfyUI；预览区显示本地成品，日志出现「客户端管线 / 本地 ComfyUI」记录。 生成过程中点「应急停堆」会调用本地 ComfyUI 的 `POST /interrupt` 与 `POST /queue {clear:true}`，不会调用服务端 `/stop`；超过等待超时会提示「等待 ComfyUI 超时（N 秒）」并恢复生成按钮。 启用客户端管线时顶栏会显示「本地 ComfyUI」徽标（点击进入管线设置），切回服务端模式后徽标隐藏。 「应急停堆」按执行位置分流：直连本地模式中断本地 ComfyUI（`/interrupt` + `/queue clear`），服务端执行模式调用服务端 `/stop`。 设置页还会读取 `/ui` 的 `client_pipeline` 字段显示服务端能力提示（旧版桥接不声明该字段时仍可使用纯本地模式）。
+5. 回到「文生图」，写提示词，点「生成图像」：此时不再调用服务端 `/gen`，而是把工作流提交到本地 ComfyUI；预览区显示本地成品，日志出现「客户端管线 / 本地 ComfyUI」记录。 生成过程中点「应急停堆」会调用本地 ComfyUI 的 `POST /interrupt` 与 `POST /queue {clear:true}`，不会调用服务端 `/stop`；超过等待超时会提示「等待 ComfyUI 超时（N 秒）」并恢复生成按钮。 启用客户端管线时顶栏会显示「本地 ComfyUI」徽标（点击进入管线设置），切回服务端模式后徽标隐藏。 「应急停堆」按执行位置分流：直连本地模式中断本地 ComfyUI（`/interrupt` + `/queue clear`），服务端执行模式调用服务端 `/stop`。 顶栏徽标也随执行位置显示为「本地 ComfyUI」或「服务端 ComfyUI」。 设置页还会读取 `/ui` 的 `client_pipeline` 字段显示服务端能力提示（旧版桥接不声明该字段时仍可使用纯本地模式）。
 
 未启用客户端管线（管线保持「服务端（原逻辑）」）时，行为与改造前完全一致。
 
@@ -125,7 +125,7 @@ python main.py --enable-cors-header "*"
 
 | 测试 | 覆盖 | 断言数 |
 |---|---|---|
-| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、排队进度（`/queue` 显示前面排队人数与执行中）、设置页服务端能力提示（读取 `/ui.client_pipeline`）、本地配置清洗（数值钳制、URL 协议校验、类型归一）、重定向加固（`redirect: error`，302 不被跟随）、纯本地模式网络隔离（服务端零 submit/result 调用）、工作流数值健壮性（非法/负种子随机化、steps<1 或非数值回落 20、cfg=0 保留）、图生图标签未选参考图时提示且不退化文生图、执行位置切换（设置页 `clientExec` 选择、服务端执行模式 POST `/client/gen` 入队且不直连本地 ComfyUI、服务端模式下带参考图生成给出明确提示且零网络请求、服务端模式下应急停堆走服务端 `/stop` 而不中断本地 ComfyUI）、校验错误与连接失败提示、超时错误路径 | 53 |
+| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、排队进度（`/queue` 显示前面排队人数与执行中）、设置页服务端能力提示（读取 `/ui.client_pipeline`）、本地配置清洗（数值钳制、URL 协议校验、类型归一）、重定向加固（`redirect: error`，302 不被跟随）、纯本地模式网络隔离（服务端零 submit/result 调用）、工作流数值健壮性（非法/负种子随机化、steps<1 或非数值回落 20、cfg=0 保留）、图生图标签未选参考图时提示且不退化文生图、执行位置切换（设置页 `clientExec` 选择、服务端执行模式 POST `/client/gen` 入队且不直连本地 ComfyUI、服务端模式下带参考图生成给出明确提示且零网络请求、服务端模式下应急停堆走服务端 `/stop` 而不中断本地 ComfyUI、顶栏徽标随执行位置切换「本地 ComfyUI」/「服务端 ComfyUI」）、校验错误与连接失败提示、超时错误路径 | 55 |
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览；上传失败路径（错误提示、按钮恢复、不发 `/prompt`、不登记快照） | 7 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
@@ -138,7 +138,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘） | 22 |
 
-合计 11 个测试项 / 191 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 11 个测试项 / 193 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

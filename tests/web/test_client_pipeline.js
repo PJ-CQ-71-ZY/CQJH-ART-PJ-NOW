@@ -272,6 +272,21 @@ function finish(out, errors) {
   await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
+  // ---- badge text reflects execution place: server mode shows 服务端 ComfyUI (not 本地) ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  const badgeSrv = await page.evaluate(() => ({ text: document.getElementById('pipeBadge').textContent, title: document.getElementById('pipeBadge').title, display: document.getElementById('pipeBadge').style.display }));
+  check('badge shows 服务端 ComfyUI when execution place is server', badgeSrv.text === '服务端 ComfyUI' && badgeSrv.display !== 'none' && /经服务端 ComfyUI 执行/.test(badgeSrv.title), badgeSrv);
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  const badgeLoc = await page.evaluate(() => ({ text: document.getElementById('pipeBadge').textContent, title: document.getElementById('pipeBadge').title }));
+  check('badge returns to 本地 ComfyUI when execution place is local', badgeLoc.text === '本地 ComfyUI' && /直连本地 ComfyUI/.test(badgeLoc.title), badgeLoc);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;

@@ -408,12 +408,18 @@
       b = document.createElement('span');
       b.id = 'pipeBadge';
       b.className = 'badge pipe-badge';
-      b.title = '当前生图管线：本地 ComfyUI（点击进入设置）';
+      b.title = '当前生图管线（点击进入设置）';
       b.textContent = '本地 ComfyUI';
       b.style.display = 'none';
       b.addEventListener('click', function () { try { switchTab('settings'); } catch (e) {} });
       var ver = document.getElementById('appVer');
       if (ver && ver.parentNode) ver.parentNode.insertBefore(b, ver); else bar.appendChild(b);
+    }
+    // 徽标文案随执行位置变化：直连本地 / 经服务端（/client/gen）；服务端模式下不显示「本地」以免误导
+    var _c = load();
+    if (enabled()) {
+      if (_c.clientExec === 'server') { b.textContent = '服务端 ComfyUI'; b.title = '当前生图管线：经服务端 ComfyUI 执行（/client/gen，插件转发），点击进入设置'; }
+      else { b.textContent = '本地 ComfyUI'; b.title = '当前生图管线：直连本地 ComfyUI，点击进入设置'; }
     }
     b.style.display = enabled() ? '' : 'none';
   }
