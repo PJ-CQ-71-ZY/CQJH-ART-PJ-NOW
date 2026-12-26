@@ -83,12 +83,12 @@ python tests/run_all.py
 - 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
 - `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
 
-## 五、最终复核清单（2026-12-27 05:08）
+## 五、最终复核清单（2026-12-27 05:45）
 
-- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 可查提交总数，最新提交以 `git log -1` 为准；含变基后的 `4044296` 基础修复）
+- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 查总数、`git log -1` 查最新；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
-- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 212 条断言 / 0 失败 / 0 跳过**（2026-12-27 05:44 全量）
-- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；当时为 196 条，之后新增 6 条本地错误路径与 cfg=0 测试）
+- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 212 条断言 / 0 失败 / 0 跳过**（2026-12-27 05:43 全量）
+- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；当时为 196 条，之后新增本地错误路径、cfg=0 保存、重载持久化、队列满、/out 完成路径与查询参数等测试）
 - [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
-- [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径
+- [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径；敏感信息模式复查 0 命中
 - [x] 未在真实 AstrBot + 真实 ComfyUI 上端到端验证（见上节限制）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器
