@@ -113,6 +113,26 @@ function findBrowser() {
     await page.waitForTimeout(300);
     const backState = await page.evaluate(() => ({ display: document.getElementById('pipeBadge').style.display, mode: document.getElementById('pipeMode').value, stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode, status: document.getElementById('pipeStatus').textContent }));
     check('switching back to server mode hides badge', backState.display === 'none' && backState.stored === 'server', backState);
+    // ---- 真实桥接往返：浏览器页面 api() 上传成品图（data URL）→ 服务端落盘 → 页面取回校验字节 → 出现在 /client/jobs 之外的结果目录 ----
+    const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const up = await page.evaluate(async (b64) => {
+      try {
+        const r = await api('/client/result', { job_id: 'e2e-roundtrip', image: 'data:image/png;base64,' + b64 });
+        return r;
+      } catch (e) { return { error: String(e && e.message || e) }; }
+    }, PNG_1PX);
+    check('page api() uploads result image to real bridge', up && up.ok === true && up.file === 'e2e-roundtrip.png', up);
+    const fetched = await page.evaluate(async () => {
+      try {
+        const r = await fetch(BASE + '/client/result/e2e-roundtrip.png', { headers: { 'X-Bot-Token': TOKEN }, cache: 'no-store' });
+        const buf = new Uint8Array(await r.arrayBuffer());
+        let bin = ''; for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+        return { status: r.status, ct: r.headers.get('content-type'), nosniff: r.headers.get('x-content-type-options'), csp: r.headers.get('content-security-policy'), b64: btoa(bin) };
+      } catch (e) { return { error: String(e && e.message || e) }; }
+    });
+    check('served result image fetched back byte-identical with hardened headers', fetched.status === 200 && fetched.b64 === PNG_1PX && fetched.ct === 'image/png' && fetched.nosniff === 'nosniff' && /sandbox/.test(fetched.csp || ''), { status: fetched.status, ct: fetched.ct, nosniff: fetched.nosniff, csp: fetched.csp, bytes: fetched.b64 && fetched.b64.length });
+    const badUp = await page.evaluate(async () => { try { return await api('/client/result', { job_id: 'e2e-bad', image: 'data:image/png;base64,' + btoa('<script>alert(1)</script>') }); } catch (e) { return { error: String(e && e.message || e) }; } });
+    check('non-image payload rejected by real bridge through page api()', badUp && /not_an_image/.test(String(badUp.error || badUp.message || '')), badUp);
     check('no page errors during served e2e', errors.length === 0, errors);
   } catch (e) {
     check('e2e setup', false, String(e && e.message || e));
