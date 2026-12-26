@@ -38,7 +38,7 @@
 > 注：02:31 之后又完成了多轮加固（`/client/result` 图片魔数校验与 sandbox CSP、`/client/submit` 快照 512 KB 上限与数值钳制、客户端配置清洗、ComfyUI 请求不跟随重定向、纯本地模式网络隔离测试、插件更多错误路径、`.gitignore` 与取消跟踪 pyc、工作流数值健壮性（非法种子随机化 / steps<1 回落 / cfg=0 保留）、设置页「执行位置」切换（直连本地 / 经服务端 ComfyUI `/client/gen`）等），均已在 `git log` 中，测试矩阵见下。
 - 入口 `tests/run_all.py`：构建校验 → 浏览器（web）→ 桥接（bridge）→ 插件（plugin）→ 端到端（e2e），汇总 PASS/FAIL/SKIP 并设退出码；`--only web|bridge|plugin|e2e|build`、`--skip-web`、`-v`。
 - 浏览器依赖探测：缺 `playwright-core` 或 Chromium 时标记 SKIP 并说明缺什么（`PLAYWRIGHT_CORE`、`CHROMIUM_EXE` 可指定；未设置时回退已知本机路径）。
-- 新增 `tests/e2e/test_served_page.py`：启动真实桥接 `Handler`（随机端口、临时目录、桩掉出站网络），无头浏览器加载它托管的 `/cangqiong` 页面并验证：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与 69 个动作加载、页面 `api()` 调通 `/client/status`/`/client/submit`/`/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误。
+- 新增 `tests/e2e/test_served_page.py`：启动真实桥接 `Handler`（随机端口、临时目录、桩掉出站网络），无头浏览器加载它托管的 `/cangqiong` 页面并验证：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与 69 个动作加载、页面 `api()` 调通 `/client/status`/`/client/submit`/`/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误；后续又扩展为真实点击设置页、成品图往返与服务端侧独立校验（见下方测试矩阵）。
 
 ## 二、当前测试矩阵（`python tests/run_all.py`）
 
@@ -82,3 +82,13 @@ python tests/run_all.py
 - 客户端管线只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
 - 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
 - `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
+
+## 五、最终复核清单（2026-12-27 04:44）
+
+- [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（最新 `c06bbb7`，共 57 个提交，含变基后的 `4044296` 基础修复）
+- [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
+- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 193 条断言 / 0 失败 / 0 跳过**（2026-12-27 04:44 全量）
+- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1）
+- [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
+- [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径
+- [x] 未在真实 AstrBot + 真实 ComfyUI 上端到端验证（见上节限制）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器
