@@ -287,6 +287,39 @@ function finish(out, errors) {
   check('badge returns to 本地 ComfyUI when execution place is local', badgeLoc.text === '本地 ComfyUI' && /直连本地 ComfyUI/.test(badgeLoc.title), badgeLoc);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
+  // ---- error paths from local ComfyUI after submission: /history reports execution error, /view returns 500 ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.mode = 'client'; c.clientExec = 'local'; c.uploadResult = true; c.timeoutSec = 300; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  let errHandler;
+  errHandler = async route => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/prompt') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: global.__comfyErrKind === 'view' ? 'p-viewfail' : 'p-err' }) });
+    if (p === '/history/p-err') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ 'p-err': { status: { status_str: 'error', messages: ['execution_error: CUDA out of memory'] }, outputs: {} } }) });
+    if (p === '/history/p-viewfail') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ 'p-viewfail': { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'vf_0001.png', subfolder: '', type: 'output' }] } } } }) });
+    if (p === '/view') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'view failed' }) });
+    return route.fallback();
+  };
+  await page.route('http://127.0.0.1:8188/**', errHandler);
+  // (a) execution error in /history
+  global.__comfyErrKind = 'history';
+  const beforeErr = { submit: global.__submitCount || 0, result: global.__resultCount || 0 };
+  await page.fill('#pos', 'comfy execution error test');
+  await page.click('#genBtn');
+  await page.waitForTimeout(3200);
+  const errState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, disabled: document.getElementById('genBtn').disabled }));
+  check('ComfyUI execution error surfaces in log and progress, button restored', /ComfyUI 执行失败/.test(errState.logs) && /ComfyUI 执行失败/.test(errState.progress) && errState.disabled === false, { progress: errState.progress.slice(0, 60), disabled: errState.disabled });
+  check('ComfyUI execution error: nothing uploaded or registered', (global.__submitCount || 0) === beforeErr.submit && (global.__resultCount || 0) === beforeErr.result, { submitBefore: beforeErr.submit, submitAfter: global.__submitCount || 0, resultBefore: beforeErr.result, resultAfter: global.__resultCount || 0 });
+  // (b) /view fails after history reports success
+  global.__comfyErrKind = 'view';
+  const beforeView = { submit: global.__submitCount || 0, result: global.__resultCount || 0 };
+  await page.fill('#pos', 'comfy view failure test');
+  await page.click('#genBtn');
+  await page.waitForTimeout(3200);
+  const viewState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, disabled: document.getElementById('genBtn').disabled }));
+  check('/view failure surfaces error (view failed) and restores button', /view failed/.test(viewState.logs) && /view failed/.test(viewState.progress) && viewState.disabled === false, { progress: viewState.progress.slice(0, 60), disabled: viewState.disabled });
+  check('/view failure: nothing uploaded or registered', (global.__submitCount || 0) === beforeView.submit && (global.__resultCount || 0) === beforeView.result, { submitBefore: beforeView.submit, submitAfter: global.__submitCount || 0, resultBefore: beforeView.result, resultAfter: global.__resultCount || 0 });
+  await page.unroute('http://127.0.0.1:8188/**', errHandler);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
