@@ -9,6 +9,7 @@
 """
 import builtins
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -92,6 +93,21 @@ def main():
         err = ""
         r = type("R", (), {"returncode": 124})()
     srv.shutdown()
+    # ---- 服务端侧独立校验：浏览器刚刚通过 /client/submit 登记的 1 条快照确实落盘（不信浏览器自己的断言） ----
+    side_ok = True
+    try:
+        lines = [json.loads(l) for l in io.open(bridge.CLIENT_JOBS, encoding="utf-8") if l.strip()]
+        side_ok = (len(lines) == 1 and lines[0].get("prompt") == "e2e prompt" and lines[0].get("source") == "client_comfyui" and lines[0].get("workflow", {}).get("3", {}).get("class_type") == "KSampler")
+        res_file = os.path.join(bridge.CLIENT_RESULTS_DIR, "e2e-roundtrip.png")
+        res_ok = os.path.isfile(res_file) and io.open(res_file, "rb").read()[:8] == b"\x89PNG\r\n\x1a\n"
+        bad_file = os.path.join(bridge.CLIENT_RESULTS_DIR, "e2e-bad.png")
+        print(("PASS " if side_ok else "FAIL ") + "server-side: client_jobs.jsonl holds exactly the browser-submitted snapshot :: " + str({"entries": len(lines), "prompt": lines[0].get("prompt") if lines else None, "source": lines[0].get("source") if lines else None}))
+        print(("PASS " if res_ok else "FAIL ") + "server-side: e2e-roundtrip.png exists on disk with PNG magic bytes")
+        print(("PASS " if not os.path.exists(bad_file) else "FAIL ") + "server-side: rejected non-image upload left no file on disk")
+        side_ok = side_ok and res_ok and not os.path.exists(bad_file)
+    except Exception as e:
+        print("FAIL server-side: " + str(e)[:160])
+        side_ok = False
     if "未找到 playwright-core" in out or "未找到 playwright-core" in err:
         print("SKIP 缺少 playwright-core")
         return 0
@@ -101,7 +117,7 @@ def main():
     print(out.rstrip())
     if r.returncode != 0 and err.strip():
         print(err[-800:])
-    return 0 if r.returncode == 0 else 1
+    return 0 if (r.returncode == 0 and side_ok) else 1
 
 
 if __name__ == "__main__":
