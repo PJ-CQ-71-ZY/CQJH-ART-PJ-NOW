@@ -303,25 +303,59 @@ def append_client_job(job: dict) -> str:
     with _lock:
         with open(CLIENT_JOBS, "a", encoding="utf-8") as f:
             f.write(json.dumps(job, ensure_ascii=False) + "\n")
+    try:
+        prune_client_jobs(200)   # 只保留最近 200 条登记，避免文件无限增长
+    except Exception:
+        pass
     return job["id"]
 
 
-def read_client_jobs(limit: int = 200):
+def _client_jobs_all():
+    """读取全部已登记的客户端任务（按写入顺序）。供分页与清理使用；文件不存在返回空列表。"""
     out = []
     try:
         with open(CLIENT_JOBS, encoding="utf-8") as f:
-            lines = f.readlines()[-limit:]
-        for ln in lines:
-            ln = ln.strip()
-            if not ln:
-                continue
-            try:
-                out.append(json.loads(ln))
-            except Exception:
-                pass
+            for ln in f:
+                ln = ln.strip()
+                if not ln:
+                    continue
+                try:
+                    out.append(json.loads(ln))
+                except Exception:
+                    pass
     except FileNotFoundError:
         pass
     return out
+
+
+def read_client_jobs(limit: int = 200, offset: int = 0):
+    """返回最近 limit 条中从末尾往前偏移 offset 的窗口：offset=0 即最后 limit 条。"""
+    all_jobs = _client_jobs_all()
+    if offset > 0:
+        end = len(all_jobs) - offset
+        if end <= 0:
+            return []
+        all_jobs = all_jobs[:end]
+    return all_jobs[-limit:]
+
+
+def prune_client_jobs(keep: int = 200) -> int:
+    """只保留最近 keep 条任务登记，返回删除条数；防止 client_jobs.jsonl 无限增长。"""
+    try:
+        keep = max(1, int(keep))
+    except Exception:
+        keep = 200
+    all_jobs = _client_jobs_all()
+    if len(all_jobs) <= keep:
+        return 0
+    removed = len(all_jobs) - keep
+    tmp = CLIENT_JOBS + ".tmp"
+    with _lock:
+        with open(tmp, "w", encoding="utf-8") as f:
+            for job in all_jobs[-keep:]:
+                f.write(json.dumps(job, ensure_ascii=False) + "\n")
+        os.replace(tmp, CLIENT_JOBS)
+    return removed
 
 
 def save_client_result(job_id: str, data: bytes) -> str:
@@ -337,6 +371,26 @@ def save_client_result(job_id: str, data: bytes) -> str:
 OUT_OFFSET_FILE = os.path.join(STATE, "bot_out.offset")
 _CLIENT_OFFSETS = {}
 LAST_PROGRESS = {"text": "", "ts": 0, "cmd_id": "", "status": "idle"}
+
+
+def prune_client_results(keep: int = 100) -> int:
+    """只保留最近 keep 个客户端回传成品，返回删除个数。"""
+    try:
+        keep = max(1, int(keep))
+        names = [n for n in os.listdir(CLIENT_RESULTS_DIR) if n.lower().endswith(".png")]
+    except Exception:
+        return 0
+    if len(names) <= keep:
+        return 0
+    names.sort(key=lambda n: os.path.getmtime(os.path.join(CLIENT_RESULTS_DIR, n)))
+    removed = 0
+    for n in names[:-keep]:
+        try:
+            os.remove(os.path.join(CLIENT_RESULTS_DIR, n))
+            removed += 1
+        except Exception:
+            pass
+    return removed
 
 
 def read_out_since(since: float, client: str = "default"):
@@ -1414,12 +1468,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/client/status":
             # 客户端本地 ComfyUI 管线：服务端只负责登记回传结果，不执行工作流
-            jobs = read_client_jobs(50)
+            _all = _client_jobs_all()
+            jobs = _all[-50:]
             _server_public_ip_async()
-            return self._send(200, {"ok": True, "server_side_inference": False, "client_jobs": len(jobs),
+            return self._send(200, {"ok": True, "server_side_inference": False, "client_jobs": len(_all),
                                      "latest": jobs[-5:]})
         if u.path == "/client/jobs":
-            return self._send(200, {"ok": True, "jobs": read_client_jobs(200)})
+            try:
+                _lim = max(1, min(200, int((q.get("limit") or ["200"])[0])))
+                _off = max(0, int((q.get("offset") or ["0"])[0]))
+            except Exception:
+                _lim, _off = 200, 0
+            _all = _client_jobs_all()
+            return self._send(200, {"ok": True, "total": len(_all), "jobs": read_client_jobs(_lim, _off)})
         if u.path == "/out":
             since = float((q.get("since") or ["0"])[0] or 0)
             client = (q.get("cid") or ["default"])[0] or "default"
@@ -1497,6 +1558,10 @@ class Handler(BaseHTTPRequestHandler):
                 if len(data) > 25 * 1024 * 1024:
                     return self._send(413, {"error": "too_large"})
                 name = save_client_result(str(body.get("job_id") or ""), data)
+                try:
+                    prune_client_results(100)
+                except Exception:
+                    pass
                 return self._send(200, {"ok": True, "file": name})
             except Exception as e:
                 return self._send(400, {"error": "bad_image", "message": str(e)[:160]})

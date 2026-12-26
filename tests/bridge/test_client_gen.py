@@ -56,3 +56,4 @@ code, raw = call('/client/gen', 'POST', {'workflow': wf}, token='bad'); check('/
 code, raw = call('/client/status'); j = json.loads(raw); check('/client/status still reports no server inference', code == 200 and j.get('server_side_inference') is False, raw[:120])
 srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
+sys.exit(0 if ok else 1)

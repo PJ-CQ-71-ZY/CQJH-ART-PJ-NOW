@@ -83,5 +83,29 @@ check('GET /cangqiong serves unified build', code == 200 and b'__TOKEN__' not in
 # 10. /plan3d still works
 code, raw = call('/plan3d')
 check('GET /plan3d still serves', code == 200 and b'__TOKEN__' not in raw, str(code))
+# 11. retention: job registry keeps only the latest 200 entries; pagination works; results pruned to 100
+for i in range(215):
+    bridge.append_client_job({'prompt': 'p%d' % i, 'workflow': {'1': {'class_type': 'X'}}})
+allj = bridge._client_jobs_all()
+check('job registry capped at 200 entries', len(allj) == 200 and allj[-1]['prompt'] == 'p214' and allj[0]['prompt'] == 'p15', {'count': len(allj), 'first': allj[0]['prompt'], 'last': allj[-1]['prompt']})
+code, raw = call('/client/jobs?limit=10&offset=0'); j = json.loads(raw)
+check('/client/jobs pagination: limit/offset/total', code == 200 and j.get('total') == 200 and len(j.get('jobs', [])) == 10 and j['jobs'][-1]['prompt'] == 'p214', {'total': j.get('total'), 'len': len(j.get('jobs', []))})
+code, raw = call('/client/jobs?limit=10&offset=10'); j2 = json.loads(raw)
+check('/client/jobs pagination: second window', code == 200 and j2['jobs'][-1]['prompt'] == 'p204', {'last': j2['jobs'][-1]['prompt']})
+code, raw = call('/client/status'); js = json.loads(raw)
+check('/client/status reports total registered jobs', code == 200 and js.get('client_jobs') == 200 and len(js.get('latest', [])) == 5, {'client_jobs': js.get('client_jobs')})
+# 用独立子目录验证清理逻辑（不受前面 /client/result 上传文件的影响）
+_old_dir = bridge.CLIENT_RESULTS_DIR
+bridge.CLIENT_RESULTS_DIR = os.path.join(tmp, 'prune_test')
+os.makedirs(bridge.CLIENT_RESULTS_DIR, exist_ok=True)
+for i in range(105):
+    bridge.save_client_result('job%03d' % i, b'\x89PNG' + bytes([i % 256]) * 16)
+    try: os.utime(os.path.join(bridge.CLIENT_RESULTS_DIR, 'job%03d.png' % i), (1000 + i, 1000 + i))
+    except Exception: pass
+removed = bridge.prune_client_results(100)
+left = sorted(os.listdir(bridge.CLIENT_RESULTS_DIR))
+bridge.CLIENT_RESULTS_DIR = _old_dir
+check('result registry pruned to latest 100 files', removed == 5 and len(left) == 100 and left[0] == 'job005.png', {'removed': removed, 'left': len(left), 'oldest': left[0] if left else ''})
 srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
+sys.exit(0 if ok else 1)

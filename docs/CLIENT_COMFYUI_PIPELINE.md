@@ -92,7 +92,7 @@ python main.py --enable-cors-header "*"
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/client/status` | `{ok, server_side_inference:false, client_jobs, latest}` |
-| GET | `/client/jobs` | 已登记的工作流快照列表（最多 200 条） |
+| GET | `/client/jobs?limit=&offset=` | 已登记的工作流快照列表，返回 `{ok,total,jobs}`；`limit` 1–200（默认 200），`offset` 从最新往前跳过条数，默认 0 |
 | POST | `/client/submit` | 登记客户端已完成的生成：`{kind,prompt,negative,workflow,width,height,steps,cfg,seed,model,comfy_url,client}`；`workflow` 必填，返回 `{ok,id,status:"client_done"}` |
 | POST | `/client/result` | 上传客户端成品图：`{job_id,image:"data:image/png;base64,..."}`，返回 `{ok,file}`；存储于 `state/client_results/` |
 | GET | `/client/result/<file>` | 下载已登记的客户端成品图 |
@@ -127,17 +127,17 @@ python main.py --enable-cors-header "*"
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
-| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`、鉴权、`/cangqiong` 统一构建、`/plan3d` | 11 |
+| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个） | 16 |
 | `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status` | 6 |
 | `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、状态清理 | 12 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 
-合计 8 个测试项 / 88 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 8 个测试项 / 93 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 
 - 直连模式要求本地 ComfyUI 开启 CORS；否则请用「经服务端 ComfyUI 执行」模式，或给本地 ComfyUI 加反向代理。
 - 客户端工作流使用标准节点（CheckpointLoaderSimple / CLIPTextEncode / KSampler / VAEDecode / SaveImage / LoadImage / ImageScale / VAEEncode）；如果本地 ComfyUI 缺少对应节点或模型，由 ComfyUI 的校验错误返回给前端提示。
 - 插件 `_bridge_run_workflow` 已用 mock ComfyUI 做过单元级验证（成功、执行失败、连接失败、空工作流、用户取消五条路径，见 `tests/plugin/test_bridge_run_workflow.py`），但尚未在真实 AstrBot 实例上端到端跑过；它读取配置项 `comfy_url`，缺省回落到 `webui_api` 或 `http://127.0.0.1:8188`。
-- 服务端登记的工作流快照与成品图会持续占用 `state/client_jobs.jsonl` 与 `state/client_results/`，需要定期清理策略。
+- 服务端登记的工作流快照与成品图保存在 `state/client_jobs.jsonl` 与 `state/client_results/`：写入时自动只保留最近 200 条任务登记与最近 100 个成品图（按修改时间），超出部分会被清理；`/client/jobs?limit=&offset=` 可分页查询。
 - 客户端管线目前只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
