@@ -5,7 +5,7 @@
 ## 醒来先看（30 秒版）
 
 - 当前检出 `feature/client-comfyui-pipeline`，工作区干净，最新提交见 `git log -1`；`main` 也已修掉同一个桥接阻塞 bug（`4044296`）。
-- 全量回归：`python tests/run_all.py` → **11 项 / 222 条断言全过**（构建校验 + 浏览器 4 项 + 桥接 2 项 + 插件 3 项 + 真实桥接 e2e 1 项）；依赖按当前用户目录自动探测，也可用 `PLAYWRIGHT_CORE` / `CHROMIUM_EXE` 指定。
+- 全量回归：`python tests/run_all.py` → **11 项 / 226 条断言全过**（构建校验 + 浏览器 4 项 + 桥接 2 项 + 插件 3 项 + 真实桥接 e2e 1 项）；依赖按当前用户目录自动探测，也可用 `PLAYWRIGHT_CORE` / `CHROMIUM_EXE` 指定。
 - 你最初要求的四件事都已完成：① 生图底层改为客户端可用的 ComfyUI（浏览器构造工作流直连本地 ComfyUI；可切「经服务端 ComfyUI」走 `/client/gen`）；② 服务端只保留有限模块（登记快照/成品、状态、可选转发）；③ 客户端配置只保存在浏览器 localStorage；④ 回归测试全部迁入 `tests/` 并文档化。
 - 额外修复的实质问题：桥接 `_req_ip` 外网查询阻塞请求线程（同步 main）、设置页能力提示只在保存后刷新、客户端模式图生图缺参考图静默退化成文生图、服务端执行模式停堆走错目标、`cfg=0` 被吞、工作流数值边界（NaN/负种子/steps<1）、插件仅工作流命令被拒、插件错误详情丢失、非图片 `/view` 被落盘、`/client/gen` 缺工作流大小上限、`run_all --skip-python` 误跳过浏览器测试。
 - 未在真实 AstrBot + 真实 ComfyUI 上端到端跑过（限制见第四节）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器，并在打包解压到全新目录后复验通过。
@@ -59,12 +59,12 @@
 | `tests/web/test_client_pipeline.js` | 70 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图、执行位置切换（clientExec 选择、服务端执行模式 POST /client/gen 入队且不直连本地 ComfyUI、服务端模式下带参考图生成提示且零网络请求）、服务端执行模式下应急停堆走服务端 /stop 而不中断本地 ComfyUI、顶栏徽标随执行位置切换文案、本地 ComfyUI 执行失败与 /view 取图失败路径、设置页保存 cfg=0 保留、整页重载后设置与徽标恢复、服务端执行模式队列满错误提示与重试恢复、服务端执行模式 /out 轮询 gen_done 展示成品、模板 i2i 占位符 __IMAGE__/__DENOISE__、lihua 主题下管线控件仍存在 | 70 |
 | `tests/web/test_client_pipeline_i2i.js` | 7 | 参考图上传（multipart）、图生图工作流、快照、预览、上传失败路径（不发 `/prompt`、不登记快照、按钮恢复） |
 | `tests/bridge/test_client_registry.py` | 28 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页、成品图片校验与响应头、`/client/submit` 快照大小与数值钳制 |
-| `tests/bridge/test_client_gen.py` | 16 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
+| `tests/bridge/test_client_gen.py` | 20 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
 | `tests/plugin/test_bridge_run_workflow.py` | 23 | 成功、执行失败、连接失败、空工作流、取消、`/prompt` 返回 error（回执带 ComfyUI 错误消息与详情）、响应缺少 prompt_id、`/view` 下载失败、`/view` 返回非图片内容（拒绝落盘并回执错误）、无输出图片、状态清理 |
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 11 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 28 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令、真实设置页执行位置下拉切换与徽标联动 | 28 |
-| **合计** | **222** | **11 项全过（2026-12-27 06:31 最后一次全量）** |
+| **合计** | **226** | **11 项全过（2026-12-27 06:42 最后一次全量）** |
 
 ## 三、怎么复核
 
@@ -76,7 +76,7 @@ python tools/release/build_web.py --check
 # 测试依赖按当前用户目录自动探测（~/.dsh/.../playwright-core、%LOCALAPPDATA%/ms-playwright）；需要显式指定时：
 $env:PLAYWRIGHT_CORE = "<你的 node_modules\playwright-core 路径>"
 $env:CHROMIUM_EXE = "<你的 chrome-headless-shell.exe 路径>"   # 可选
-python tests/run_all.py                    # 全部 11 项 / 222 条断言
+python tests/run_all.py                    # 全部 11 项 / 226 条断言
 python tests/run_all.py --skip-web         # 只跑 Python 侧（构建 + 桥接 + 插件 + e2e）
 python tests/run_all.py --only web         # 只跑浏览器测试
 ```
@@ -99,8 +99,8 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 
 - [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 查总数、`git log -1` 查最新；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
-- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 222 条断言 / 0 失败 / 0 跳过**（2026-12-27 06:30 全量）
-- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；06:21 实测时为 217 条，之后新增 `/client/gen` 工作流大小上限 2 条与插件 `stop` 命令 3 条测试）
+- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 226 条断言 / 0 失败 / 0 跳过**（2026-12-27 06:42 全量）
+- [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；06:21 实测时为 217 条，之后新增 `/client/gen` 工作流大小上限 2 条、插件 `stop` 命令 3 条与桥接 `/stop` 路由 4 条测试）
 - [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
 - [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径；敏感信息模式复查 0 命中
 - [x] 未在真实 AstrBot + 真实 ComfyUI 上端到端验证（见上节限制）；所有验证基于 mock ComfyUI / 桩网络 / 真实桥接 Handler + 无头浏览器

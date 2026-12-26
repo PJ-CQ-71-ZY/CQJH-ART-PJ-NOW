@@ -108,6 +108,41 @@ except Exception:
     _lines_after_big = []
 check('oversized /client/gen command is not queued', len(_lines_after_big) == 0, len(_lines_after_big))
 
+# ---- /stop: server execution place stop path queues a stop command for the plugin (plugin cancels its queue/running workflow) ----
+bridge._hits.clear(); bridge._bans.clear(); bridge._violations.clear()
+# 起一个本地 mock ComfyUI 承接 /interrupt 与 /queue（不替换全局 urlopen，避免影响测试客户端自身）
+from http.server import BaseHTTPRequestHandler as _BH, ThreadingHTTPServer as _THS
+_calls = []
+class _ComfyStopMock(_BH):
+    def log_message(self, *a): pass
+    def _ok(self):
+        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', '2'); self.end_headers(); self.wfile.write(b'{}')
+    def do_POST(self):
+        ln = int(self.headers.get('Content-Length') or 0); body = self.rfile.read(ln) if ln else b''
+        _calls.append((self.path, body[:60]))
+        self._ok()
+_mock_srv = _THS(('127.0.0.1', 0), _ComfyStopMock); _mock_port = _mock_srv.server_address[1]
+threading.Thread(target=_mock_srv.serve_forever, daemon=True).start()
+_orig_comfy = bridge.COMFY
+bridge.COMFY = 'http://127.0.0.1:%d' % _mock_port
+# /stop 仅对已登录用户开放（匿名返回 403）；测试里模拟一个已登录用户
+_orig_resolve = bridge._auth.resolve
+bridge._auth.resolve = lambda tok: {'name': 'tester', 'perm': '终梦', 'anon': False}
+try:
+    _before = len([l for l in _o(bridge.CMDFILE, encoding='utf-8') if '"kind": "stop"' in l]) if os.path.exists(bridge.CMDFILE) else 0
+    code, raw = call('/stop', 'POST', {})
+    js = json.loads(raw)
+    _after = [json.loads(l) for l in _o(bridge.CMDFILE, encoding='utf-8') if '"kind": "stop"' in l]
+    check('/stop returns ok with interrupt/clear detail', code == 200 and js.get('ok') is True and js.get('detail', {}).get('interrupt') == 200 and js.get('detail', {}).get('clear') == 200, {'code': code, 'body': js})
+    check('stop command queued for plugin (cancels server-side queue/running workflow)', len(_after) - _before == 1 and _after[-1].get('kind') == 'stop', _after[-1] if _after else None)
+    check('/stop forwards interrupt + clear to ComfyUI', any(p == '/interrupt' for p, _ in _calls) and any(p == '/queue' and b'clear' in b for p, b in _calls), _calls[:4])
+finally:
+    bridge.COMFY = _orig_comfy
+    bridge._auth.resolve = _orig_resolve
+    _mock_srv.shutdown()
+# 匿名用户调用 /stop 应被拒绝（403 forbidden），且不写入 stop 命令
+code, raw = call('/stop', 'POST', {}, token='testtok')
+check('/stop requires login (anon -> 403 forbidden)', code == 403 and b'forbidden' in raw, {'code': code, 'body': raw[:80]})
 srv.shutdown()
 print('ALL OK' if ok else 'SOME FAILED')
 sys.exit(0 if ok else 1)
