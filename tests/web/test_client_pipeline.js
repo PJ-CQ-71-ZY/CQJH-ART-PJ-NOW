@@ -32,6 +32,8 @@ function finish(out, errors) {
       if (p === '/system_stats') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ system: { comfyui_version: '0.3.test', os: 'nt' } }) });
       if (p === '/object_info/CheckpointLoaderSimple') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['dream.safetensors', 'other.safetensors']] } } } }) });
       if (p === '/prompt') { comfyPromptPosted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p1' }) }); }
+      if (p === '/interrupt') { global.__interrupted = (global.__interrupted || 0) + 1; return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+      if (p === '/queue') { global.__queueCleared = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
       if (p === '/history/p1') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'cangqiong_client_00001_.png', subfolder: '', type: 'output' }] } } } }) });
       if (p === '/view') return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') });
       return route.fulfill({ status: 404, body: 'no' });
@@ -61,9 +63,10 @@ function finish(out, errors) {
   await page.fill('#pipeModel', 'dream.safetensors');
   await page.fill('#pipeSampler', 'euler');
   await page.fill('#pipeSteps', '20'); await page.fill('#pipeCfg', '7');
+  await page.fill('#pipeTimeout', '120');
   await page.click('#pipeSave'); await page.waitForTimeout(300);
   const ls = await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')));
-  check('config saved to localStorage only', ls && ls.mode === 'client' && ls.model === 'dream.safetensors' && ls.comfyUrl === 'http://127.0.0.1:8188', ls);
+  check('config saved to localStorage only (incl. timeout)', ls && ls.mode === 'client' && ls.model === 'dream.safetensors' && ls.comfyUrl === 'http://127.0.0.1:8188' && ls.timeoutSec === 120, { mode: ls && ls.mode, model: ls && ls.model, timeoutSec: ls && ls.timeoutSec });
   await page.click('#pipeTest'); await page.waitForTimeout(600);
   const statusTxt = await page.textContent('#pipeStatus');
   check('ComfyUI connection test', /已连接/.test(statusTxt), statusTxt);
@@ -92,6 +95,36 @@ function finish(out, errors) {
   // 日志面板由 buildRail('log') 在进入日志步骤时渲染；这里检查内存中的日志记录（logLine 写入 S.logs）
   const logs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : '').slice(0, 600));
   check('client pipeline log lines present', /客户端管线|本地 ComfyUI/.test(logs), logs);
+  // ---- emergency stop in client mode -> local ComfyUI /interrupt + /queue {clear:true}, server /stop not called ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  let serverStopCalled = false;
+  await page.route('**/stop', async route => { serverStopCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.click('#stopBtn');
+  await page.waitForTimeout(900);
+  const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
+  check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
+  check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- timeout path: workflow never finishes -> waitForImage times out with configured seconds ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(600);
+  await page.fill('#pos', 'timeout test');
+  // reconfigure mock: /prompt returns p-timeout, /history always empty; shorten timeout via localStorage
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.timeoutSec = 10; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  const origRoute = page.route;
+  // use a new route handler that intercepts the next comfy calls
+  await page.route('http://127.0.0.1:8188/**', async route => {
+    const u = route.request().url(); const p = new URL(u).pathname;
+    if (p === '/prompt') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p-timeout' }) });
+    if (p.startsWith('/history/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  const t0 = Date.now();
+  await page.click('#genBtn');
+  await page.waitForTimeout(12500);
+  const timeoutState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, btnDisabled: document.getElementById('genBtn').disabled }));
+  check('timeout path reports configured timeout and re-enables button', /超时/.test(timeoutState.logs) && /超时/.test(timeoutState.progress) && timeoutState.btnDisabled === false, { took: Math.round((Date.now() - t0) / 1000), progress: timeoutState.progress, btnDisabled: timeoutState.btnDisabled });
   await browser.close();
   finish(out, errors);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });

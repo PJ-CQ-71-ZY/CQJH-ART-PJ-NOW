@@ -20,6 +20,7 @@
     clip: '', vae: '',
     sampler: 'euler', scheduler: 'normal', steps: 20, cfg: 7, width: 768, height: 1024,
     uploadResult: true,          // 成品回传服务端登记（服务端只存不推理）
+    timeoutSec: 300,             // 等待本地 ComfyUI 完成的最长秒数（大图/慢卡可调大）
     autoStartServer: false       // 预留：客户端管线不要求服务端运行 ComfyUI
   };
 
@@ -95,8 +96,9 @@
     } catch (e) { return []; }
   }
   function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-  async function waitForImage(promptId, onProgress) {
-    for (var i = 0; i < 240; i++) {
+  async function waitForImage(promptId, onProgress, timeoutSec) {
+    var deadline = Date.now() + Math.max(10, Number(timeoutSec || 300)) * 1000;
+    for (var i = 0; Date.now() < deadline; i++) {
       await sleep(1500);
       var r = await comfyFetch('/history/' + encodeURIComponent(promptId), null, 8000);
       var j = await r.json();
@@ -110,7 +112,7 @@
       }
       if (onProgress) onProgress('ComfyUI 已排队/执行中…');
     }
-    throw new Error('等待 ComfyUI 超时（6 分钟）');
+    throw new Error('等待 ComfyUI 超时（' + Math.round(Math.max(10, Number(timeoutSec || 300))) + ' 秒）');
   }
   async function fetchImageAsDataUrl(img) {
     var q = '?filename=' + encodeURIComponent(img.filename) + '&subfolder=' + encodeURIComponent(img.subfolder || '') + '&type=' + encodeURIComponent(img.type || 'output');
@@ -142,6 +144,15 @@
     return j.name;
   }
 
+  // ---- 中断本地 ComfyUI 当前任务并清空其队列（对应服务端的 /stop） ----
+  async function interrupt() {
+    var out = { ok: false, interrupted: false, cleared: false };
+    try { await comfyFetch('/interrupt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 8000); out.interrupted = true; } catch (e) { out.error = String(e && e.message || e); }
+    try { await comfyFetch('/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) }, 8000); out.cleared = true; } catch (e) { out.error = out.error || String(e && e.message || e); }
+    out.ok = out.interrupted || out.cleared;
+    return out;
+  }
+
   // ---- 主流程：本地 ComfyUI 生成 →（可选）成品回传服务端登记 ----
   async function generate(opts) {
     opts = opts || {};
@@ -168,7 +179,7 @@
       var r = await comfyFetch('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: built.workflow, client_id: 'cangqiong-web-' + Math.random().toString(36).slice(2, 8) }) }, 15000);
       var j = await r.json();
       if (!j || !j.prompt_id) throw new Error((j && j.error && (j.error.message || j.error)) || 'ComfyUI 未返回 prompt_id');
-      var img = await waitForImage(j.prompt_id, function (m) { try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ ' + m, false); } catch (e) {} });
+      var img = await waitForImage(j.prompt_id, function (m) { try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ ' + m, false); } catch (e) {} }, cfg.timeoutSec);
       var dataUrl = await fetchImageAsDataUrl(img);
       // 展示成品
       try {
@@ -217,6 +228,7 @@
       '<div class="row"><label for="pipeModel">Checkpoint</label><input id="pipeModel" type="text" placeholder="model.safetensors" style="flex:1"><button type="button" class="btn ghost" id="pipeListModels">读取模型列表</button></div>',
       '<div class="row"><label for="pipeSampler">采样器</label><input id="pipeSampler" type="text" placeholder="euler" style="width:120px"><label for="pipeSteps" style="width:auto">步数</label><input id="pipeSteps" type="number" min="1" max="200" style="width:74px"><label for="pipeCfg" style="width:auto">CFG</label><input id="pipeCfg" type="number" min="0" max="30" step="0.5" style="width:74px"></div>',
       '<div class="row"><label></label><label style="width:auto"><input type="checkbox" id="pipeUpload"> 成品回传服务端登记（服务端只保存不推理）</label></div>',
+      '<div class="row"><label for="pipeTimeout">等待超时(秒)</label><input id="pipeTimeout" type="number" min="10" max="3600" step="10" style="width:90px"><span class="hint" style="color:var(--sub);font-size:var(--fs-xs)">本地 ComfyUI 排队+执行的最长等待时间，大图/慢卡可调大</span></div>',
       '<div class="row appearance-actions"><label></label><button type="button" class="btn" id="pipeSave">保存管线配置（仅本机）</button><button type="button" class="btn ghost" id="pipeTest">测试 ComfyUI 连接</button><span id="pipeStatus" class="hint" role="status" aria-live="polite"></span></div>',
       '<div class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:12px">管线配置只保存在本机浏览器（localStorage），不上传账号；服务端只登记工作流快照与成品图。</div>'
     ].join('');
@@ -228,8 +240,9 @@
     document.getElementById('pipeSteps').value = cfg.steps;
     document.getElementById('pipeCfg').value = cfg.cfg;
     document.getElementById('pipeUpload').checked = !!cfg.uploadResult;
+    document.getElementById('pipeTimeout').value = cfg.timeoutSec || 300;
     document.getElementById('pipeSave').addEventListener('click', function () {
-      save({ mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked });
+      save({ mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
       document.getElementById('pipeStatus').textContent = '已保存到本机';
       toastSafe('生图管线配置已保存到本机', 'ok');
     });
@@ -248,5 +261,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureSettingsUI); else ensureSettingsUI();
 
-  window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, buildWorkflow: buildWorkflow, uploadReference: uploadReference, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
+  window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, interrupt: interrupt, buildWorkflow: buildWorkflow, uploadReference: uploadReference, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
 })();
