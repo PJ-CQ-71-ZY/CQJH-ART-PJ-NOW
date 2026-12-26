@@ -54,7 +54,8 @@ tests/
 │   └── test_client_gen.py         /ui 能力标记、/client/gen 入队、全仓 Python 语法
 └── plugin/
     ├── test_bridge_run_workflow.py 插件工作流执行：成功/执行失败/连接失败/空工作流/取消/缺少 prompt_id/view 下载失败/无输出
-    └── test_bridge_queue.py        插件 _bridge_run_gen 队列/取消/工作流分派/纯文本路径
+    ├── test_bridge_queue.py        插件 _bridge_run_gen 队列/取消/工作流分派/纯文本路径
+    └── test_bridge_handle_gen.py   _bridge_handle gen 入口：仅工作流命令入队、空命令拒绝、去重、缓存清理
 ```
 
 ## 说明
