@@ -6290,7 +6290,7 @@ function modelWorkflowFile(id, file){
     sampler: 'euler', scheduler: 'normal', steps: 20, cfg: 7, width: 768, height: 1024,
     uploadResult: true,          // 成品回传服务端登记（服务端只存不推理）
     timeoutSec: 300,             // 等待本地 ComfyUI 完成的最长秒数（大图/慢卡可调大）
-    autoStartServer: false       // 预留：客户端管线不要求服务端运行 ComfyUI
+    clientExec: 'local'           // local = 直连本地 ComfyUI；server = 只构造工作流经桥接 /client/gen 交给服务端 ComfyUI
   };
 
   function clampNum(v, lo, hi, dflt) {
