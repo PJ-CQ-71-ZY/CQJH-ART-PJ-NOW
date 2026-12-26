@@ -345,17 +345,18 @@ def prune_client_jobs(keep: int = 200) -> int:
         keep = max(1, int(keep))
     except Exception:
         keep = 200
-    all_jobs = _client_jobs_all()
-    if len(all_jobs) <= keep:
-        return 0
-    removed = len(all_jobs) - keep
-    tmp = CLIENT_JOBS + ".tmp"
+    # 读-改-写全程持锁：与 append_client_job 的追加互斥，避免并发写入时丢行
     with _lock:
+        all_jobs = _client_jobs_all()
+        if len(all_jobs) <= keep:
+            return 0
+        removed = len(all_jobs) - keep
+        tmp = CLIENT_JOBS + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             for job in all_jobs[-keep:]:
                 f.write(json.dumps(job, ensure_ascii=False) + "\n")
         os.replace(tmp, CLIENT_JOBS)
-    return removed
+        return removed
 
 
 def save_client_result(job_id: str, data: bytes) -> str:
