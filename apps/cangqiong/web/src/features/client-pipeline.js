@@ -250,6 +250,8 @@
     opts = opts || {};
     var btn = document.getElementById('genBtn');
     var pos = (document.getElementById('pos') && document.getElementById('pos').value || '').trim();
+    // 图生图标签页但尚未选参考图：与文生图路径一致地提示，不悄悄退化成文生图
+    if (opts.wantI2I && !opts.i2iImage) { logSafe('图生图还没有选择参考图，请先上传参考图，或切回「文生图」再生成', 'warn'); toastSafe('图生图还没有选择参考图：请先上传参考图，或切回「文生图」再生成', 'warn'); return; }
     if (!pos && !opts.i2iImage) { logSafe('请先写正向提示词', 'warn'); return; }
     var neg = (document.getElementById('neg') && document.getElementById('neg').value || '').trim();
     var cfg = load();

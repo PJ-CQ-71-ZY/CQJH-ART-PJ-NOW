@@ -31,7 +31,7 @@ function finish(out, errors) {
       calls.push('COMFY ' + req.method() + ' ' + p);
       if (p === '/system_stats') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ system: { comfyui_version: '0.3.test', os: 'nt' } }) });
       if (p === '/object_info/CheckpointLoaderSimple') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['dream.safetensors', 'other.safetensors']] } } } }) });
-      if (p === '/prompt') { comfyPromptPosted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p1' }) }); }
+      if (p === '/prompt') { global.__promptCount = (global.__promptCount || 0) + 1; comfyPromptPosted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p1' }) }); }
       if (p === '/interrupt') { global.__interrupted = (global.__interrupted || 0) + 1; return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
       if (p === '/queue') { global.__queueCleared = JSON.parse(req.postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
       if (p === '/history/p1') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'cangqiong_client_00001_.png', subfolder: '', type: 'output' }] } } } }) });
@@ -177,6 +177,20 @@ function finish(out, errors) {
   check('bad seed becomes non-negative integer; NaN steps/cfg/denoise fall back to defaults', Number.isInteger(bnum.s1.seed) && bnum.s1.seed >= 0 && bnum.s1.seed <= 2147483647 && bnum.s1.steps === 20 && bnum.s1.cfg === 7 && bnum.s1.denoise === 1, { seed: bnum.s1.seed, steps: bnum.s1.steps, cfg: bnum.s1.cfg, denoise: bnum.s1.denoise });
   check('negative seed is replaced; explicit cfg=0 is preserved (not coerced to 7)', bnum.s2.seed >= 0 && Number.isInteger(bnum.s2.seed) && bnum.s2.cfg === 0 && bnum.s2.steps === 30, { seed: bnum.s2.seed, cfg: bnum.s2.cfg, steps: bnum.s2.steps });
   check('numeric string seed is floored; fractional cfg kept', bnum.s3.seed === 42 && bnum.seedRet === 42 && bnum.s3.cfg === 8.5 && bnum.s3.steps === 25, { seed: bnum.s3.seed, cfg: bnum.s3.cfg, steps: bnum.s3.steps });
+  // ---- i2i tab without a reference image: client mode must warn and NOT silently fall back to text-to-image ----
+  await page.evaluate(() => { try { switchTab('i2i'); } catch (e) {} });
+  await page.waitForTimeout(600);
+  const preCounts = { prompts: global.__promptCount || 0, submit: global.__submitCount || 0 };
+  await page.fill('#pos', 'should not run as t2i');
+  await page.evaluate(() => { try { i2iImage = null; } catch (e) {} });
+  await page.click('#genBtn');
+  await page.waitForTimeout(1800);
+  const i2iGuard = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), mode: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').mode, disabled: document.getElementById('genBtn').disabled, stage: document.getElementById('stage').textContent.slice(0, 40) }));
+  const postCounts = { prompts: global.__promptCount || 0, submit: global.__submitCount || 0 };
+  check('i2i tab without reference warns in client mode and does not post /prompt', /图生图还没有选择参考图/.test(i2iGuard.logs) && postCounts.prompts === preCounts.prompts && i2iGuard.disabled === false, { logs: i2iGuard.logs.slice(-120), promptsBefore: preCounts.prompts, promptsAfter: postCounts.prompts, disabled: i2iGuard.disabled });
+  check('i2i tab guard does not register a server snapshot either', postCounts.submit === preCounts.submit, { before: preCounts.submit, after: postCounts.submit });
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;

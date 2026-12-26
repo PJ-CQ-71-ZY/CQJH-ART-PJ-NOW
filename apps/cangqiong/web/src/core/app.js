@@ -364,7 +364,7 @@ async function generate(){
   // 客户端 ComfyUI 管线（可选）：若在「设置 → 生图管线」里启用了本地 ComfyUI，则工作流在浏览器/本机完成，
   // 服务端只负责接收成品与工作流快照；未启用时保持原有服务端生成逻辑不变。
   if (typeof window.CQClientPipeline !== 'undefined' && window.CQClientPipeline.enabled && window.CQClientPipeline.enabled()){
-    return await window.CQClientPipeline.generate({ useI2I: (document.body.classList.contains('i2i-mode') && !!i2iImage), i2iImage: i2iImage });
+    return await window.CQClientPipeline.generate({ useI2I: (document.body.classList.contains('i2i-mode') && !!i2iImage), wantI2I: document.body.classList.contains('i2i-mode'), i2iImage: i2iImage });
   }
   if (!S.caseSel || (!S.modelSel && !MULTI.length)){ logLine('先在左边选类别和模型', 'warn'); return; }
   const _selName = (S.modelSel && S.modelSel.name) ? S.modelSel.name : MULTI.join(' + ');
