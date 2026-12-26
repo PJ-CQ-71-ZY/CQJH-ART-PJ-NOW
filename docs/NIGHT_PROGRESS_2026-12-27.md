@@ -55,7 +55,7 @@
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 8 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 28 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令、真实设置页执行位置下拉切换与徽标联动 | 28 |
-| **合计** | **217** | **11 项全过（2026-12-27 06:13 最后一次全量）** |
+| **合计** | **217** | **11 项全过（2026-12-27 06:21 最后一次全量）** |
 
 ## 三、怎么复核
 
@@ -72,10 +72,10 @@ python tests/run_all.py --skip-web         # 只跑 Python 侧（构建 + 桥接
 python tests/run_all.py --only web         # 只跑浏览器测试
 ```
 
-## 3.1 可移植性实测（2026-12-27 04:54 复验）
+## 3.1 可移植性实测（2026-12-27 06:21 最终复验）
 
-- 用 `python tools/release/source_export.py --out ../_work/portable-check3.zip` 打包（132 文件，约 20.7 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **196 条断言**通过（当时记录；之后又新增本地 ComfyUI 错误路径与设置页 cfg=0 保存测试，当前为 **202 条**，见下方测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 用 `python tools/release/source_export.py --out ../_work/portable-check4.zip` 打包（132 文件，约 20.75 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，全部 **217 条断言**通过——证明测试与构建产物不依赖原仓库路径或 git 历史。
 - 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 - 测试的 Playwright/Chromium 探测已去硬编码：按当前用户目录（`~/.dsh/...`、`%LOCALAPPDATA%/ms-playwright` 等）自动推导，`tests/` 下无用户名或机器路径硬编码。
 
