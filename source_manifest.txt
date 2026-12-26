@@ -37,6 +37,7 @@ apps/cangqiong/web/src/core/preview-no-copy.js
 apps/cangqiong/web/src/core/theme-boot.js
 apps/cangqiong/web/src/features/auth-fallback.js
 apps/cangqiong/web/src/features/chat.js
+apps/cangqiong/web/src/features/client-pipeline.js
 apps/cangqiong/web/src/features/denoise.js
 apps/cangqiong/web/src/features/friend-requests.js
 apps/cangqiong/web/src/features/friends.js
@@ -67,6 +68,7 @@ apps/lihua/backend_template.py
 apps/lihua/config.js
 apps/lihua/index.html
 apps/lihua/发给BOT的话.txt
+docs/CLIENT_COMFYUI_PIPELINE.md
 libs/cq_crypto.py
 libs/png_prompt_to_json.py
 libs/quchu.py
@@ -107,6 +109,17 @@ services/tf_bridge/web/plan3d/vendor/OrbitControls.js
 services/tf_bridge/web/plan3d/vendor/RGBELoader.js
 services/tf_bridge/web/plan3d/vendor/TransformControls.js
 services/tf_bridge/web/plan3d/vendor/three.min.js
+tests/README.md
+tests/run_all.py
+tests/bridge/test_client_gen.py
+tests/bridge/test_client_registry.py
+tests/helpers/make_preview.py
+tests/plugin/test_bridge_run_workflow.py
+tests/web/harness.js
+tests/web/test_behavior.js
+tests/web/test_client_pipeline.js
+tests/web/test_client_pipeline_i2i.js
+tests/web/test_ui_regression.js
 tools/release/build_release.ps1
 tools/release/build_web.py
 tools/release/prepackage_check.ps1

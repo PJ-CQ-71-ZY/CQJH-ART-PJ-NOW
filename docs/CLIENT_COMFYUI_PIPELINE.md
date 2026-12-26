@@ -9,7 +9,7 @@
 | 角色 | 位置 | 职责 |
 |---|---|---|
 | 客户端前端 | `apps/cangqiong/web/src/features/client-pipeline.js`（构建进 `web/cangqiong.html`） | 构造 ComfyUI API 工作流；按客户端本地配置（地址 / Checkpoint / 采样器 / 步数 / CFG）直接调用本地 ComfyUI；取回成品；可选回传服务端登记 |
-| 本地 ComfyUI | 客户端机器（默认 `http://127.0.0.1:8188`） | 真正执行工作流、出图（`/prompt`、`/history/{id}`、`/view`、`/system_stats`、`/object_info/CheckpointLoaderSimple`） |
+| 本地 ComfyUI | 客户端机器（默认 `http://127.0.0.1:8188`） | 真正执行工作流、出图（`/prompt`、`/history/{id}`、`/view`、`/system_stats`、`/object_info/CheckpointLoaderSimple`、`/upload/image`） |
 | 桥接服务 | `services/tf_bridge/bridge.py` | 只做有限模块：`/client/status` 状态、`/client/submit` 登记工作流快照、`/client/result` 接收成品图、`/client/jobs` 列表、`/client/gen` 客户端工作流转发、`/ui` 暴露 `client_pipeline: true` 能力标记；**不加载模型、不执行推理** |
 | AstrBot 插件 | `plugins/astrbot_plugin_SDGen/main.py` | 当桥接队列中出现带 `workflow` 的 `gen` 命令（`source: client_comfyui`）时，由 `_bridge_run_workflow` 把该工作流原样转发给服务端 ComfyUI 执行并回执 `gen_done`；不经过 LLM 提示词翻译 |
 
@@ -46,7 +46,9 @@
 9 SaveImage(filename_prefix="cangqiong_client")
 ```
 
-图生图时追加 `10 LoadImage` + `11 VAEEncode`，并让 `KSampler.latent_image` 指向 `["11",0]`、`denoise` 取界面滑条值。
+图生图时先调用本地 ComfyUI 的 `POST /upload/image`（multipart 字段 `image`，`overwrite=true`）上传参考图，再追加 `10 LoadImage` + `12 ImageScale`（lanczos，缩放到目标宽高）+ `11 VAEEncode`，并让 `KSampler.latent_image` 指向 `["11",0]`、`denoise` 取界面滑条值（0.05–1.0）。参考图由浏览器端压缩后的 data URL 解码上传，文件名形如 `cangqiong_ref_<时间戳>.png`。
+
+界面「宽 × 高」输入框的值优先用于工作流的 `EmptyLatentImage` 与 `ImageScale`（步数、CFG、采样器、Checkpoint 使用本地管线配置）；成品除在预览区显示外，还会以本地 data URL 形式追加到下方画廊缩略图（带 `data-client-src` 标记，点击可切回预览）。
 
 ## 4. 本地 ComfyUI 的 CORS
 
@@ -87,15 +89,27 @@ python main.py --enable-cors-header "*"
 
 配置键：`cangqiong.clientPipeline.v1`。仅保存在当前浏览器；不写入服务端 `bot_ui.json`，不随 `/prefs` 同步。
 
-## 7. 验证
+## 7. 验证（全部在仓库 `tests/` 内，可移植）
 
-- 浏览器端到端（mock 本地 ComfyUI 与桥接）：`_work/render_clientpipe.js` 覆盖连接测试、模型列表、`/prompt` 提交、`/history` 轮询、`/view` 取图、成品回传登记、工作流快照登记、预览显示。
-- 桥接接口集成：`_work/test_bridge_client.py`、`_work/test_bridge_client2.py` 覆盖 `/client/status`、`/client/submit`、`/client/result`、`/client/gen`、鉴权、目录穿越拦截与统一页面托管。
-- 原有回归：`_work/render2.js`（18 项）、`_work/render3.js`（11 项）在分支上仍全部通过。
+统一入口：`python tests/run_all.py`（浏览器部分需 Node.js + playwright-core + Chromium，见 `tests/README.md`）。
+
+| 测试 | 覆盖 | 断言数 |
+|---|---|---|
+| `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志 | 13 |
+| `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
+| `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
+| `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
+| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`、鉴权、`/cangqiong` 统一构建、`/plan3d` | 11 |
+| `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status` | 6 |
+| `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、状态清理 | 12 |
+| `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
+
+合计 8 个测试项 / 77 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 
 - 直连模式要求本地 ComfyUI 开启 CORS；否则请用「经服务端 ComfyUI 执行」模式，或给本地 ComfyUI 加反向代理。
-- 图生图在客户端管线中会构造 `LoadImage` 节点，但参考图上传到本地 ComfyUI 的 `/upload/image` 尚未接入（目前文生图路径完整可用）。
-- 插件 `_bridge_run_workflow` 使用配置项 `webui_api` 作为 ComfyUI 地址（缺省 `http://127.0.0.1:8188`），未在真实 AstrBot 实例上端到端验证。
+- 客户端工作流使用标准节点（CheckpointLoaderSimple / CLIPTextEncode / KSampler / VAEDecode / SaveImage / LoadImage / ImageScale / VAEEncode）；如果本地 ComfyUI 缺少对应节点或模型，由 ComfyUI 的校验错误返回给前端提示。
+- 插件 `_bridge_run_workflow` 已用 mock ComfyUI 做过单元级验证（成功、执行失败、连接失败、空工作流、用户取消五条路径，见 `tests/plugin/test_bridge_run_workflow.py`），但尚未在真实 AstrBot 实例上端到端跑过；它读取配置项 `comfy_url`，缺省回落到 `webui_api` 或 `http://127.0.0.1:8188`。
 - 服务端登记的工作流快照与成品图会持续占用 `state/client_jobs.jsonl` 与 `state/client_results/`，需要定期清理策略。
+- 客户端管线目前只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
