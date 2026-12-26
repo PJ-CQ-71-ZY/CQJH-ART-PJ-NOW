@@ -69,6 +69,7 @@ apps/lihua/config.js
 apps/lihua/index.html
 apps/lihua/发给BOT的话.txt
 docs/CLIENT_COMFYUI_PIPELINE.md
+docs/NIGHT_PROGRESS_2026-12-27.md
 libs/cq_crypto.py
 libs/png_prompt_to_json.py
 libs/quchu.py

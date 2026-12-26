@@ -1,0 +1,73 @@
+# 夜间自主推进记录（2026-12-27 01:10 → 11:00）
+
+> 用户睡前指令：在 2026-12-27 上午 11:00 前自主找有价值的事做，保持 `feature/client-comfyui-pipeline` 分支可构建、回归全绿，每完成一项提交 git。本文件记录这一晚做了什么、怎么验证、还剩什么。
+
+## 一、这一晚解决的问题（按发现顺序）
+
+### 1. 桥接请求线程被公网 IP 查询阻塞（根因 bug，已同步到 main）
+- 现象：`/client/status` 等接口间歇性超时（6 次里 2–3 次，每次挂 5–25 秒）。
+- 根因：`services/tf_bridge/bridge.py` 的 `_req_ip()` 对本机直连（127.0.0.1）会同步调用 `_server_public_ip()`，后者依次请求 `api.ipify.org`、`ipv4.icanhazip.com`、`ip-api.com`（各 8 秒超时、还先走代理）。外网不可达/代理挂起时，每个本机请求都会在请求线程里阻塞数十秒。
+- 修复：`_req_ip()` 只返回回环地址或已缓存的公网 IP，绝不做网络 IO；新增 `_server_public_ip_async()` 由后台守护线程在已缓存过一次后异步刷新（`/health`、`/client/status` 触发，不阻塞请求）。
+- 验证：连续 6 次登记测试全过；桩掉外网后 `/health` 延迟 1–4 ms、`/client/status` 2 ms。
+- 提交：`4044296`（main，feature 分支已变基到其上）。
+
+### 2. 客户端 ComfyUI 管线功能补全
+- 图生图：参考图经浏览器压缩为 data URL → `POST /upload/image`（multipart）→ 工作流追加 `LoadImage` + `ImageScale(lanczos)` + `VAEEncode`，`KSampler.latent_image` 指向编码结果，`denoise` 取界面滑条（默认 0.55）。
+- 界面宽高优先：客户端模式用「宽 × 高」输入框的值构造 `EmptyLatentImage`/`ImageScale`，缺省回落本地管线配置。
+- 本地画廊：成品除预览外，以本地 data URL 追加缩略图（`data-client-src` 标记），点击切回预览。
+- 可配置等待超时：`timeoutSec`（默认 300 秒，设置页「等待超时(秒)」），超时提示「等待 ComfyUI 超时（N 秒）」并恢复生成按钮。
+- 应急停堆：客户端模式下 `emergencyStop()` 改为调用本地 ComfyUI `POST /interrupt` + `POST /queue {clear:true}`，不调用服务端 `/stop`。
+- 纯本地模式：取消勾选「成品回传服务端登记」后，不调用 `/client/result` 也不调用 `/client/submit`，生成数据不离开本机。
+- 自定义工作流模板：`workflowTemplate`（localStorage，可在设置页文本框粘贴编辑）支持占位符 `__PROMPT__/__NEGATIVE__/__SEED__/__STEPS__/__CFG__/__WIDTH__/__HEIGHT__/__MODEL__/__DENOISE__/__IMAGE__`；整串为占位符时按数字类型替换，子串出现按字符串拼接；非法 JSON 在设置页保存时被拒绝，存储层非法模板回退内置工作流。
+- 错误提示：连接失败提示检查 ComfyUI 是否启动、地址与 `--enable-cors-header "*"`；ComfyUI 校验失败（`prompt_outputs_failed_validation`）显示为「工作流校验失败：…（请检查 Checkpoint 名称或节点参数）」。
+- 状态展示：顶栏在客户端模式显示「本地 ComfyUI」徽标（点击进设置），服务端模式隐藏；等待期间轮询 `/queue` 显示「排队中（前面还有 N 个任务）」/「本地 ComfyUI 执行中」；设置页读取 `/ui.client_pipeline` 显示服务端能力提示。
+
+### 3. 插件 `_bridge_run_workflow` 加固
+- `_bridge_handle` 的 gen 分支允许「只带 workflow、没有 text」的命令入队执行（此前 `if not text` 会直接拒绝，客户端仅工作流的命令永远到不了执行器）。
+- `_bridge_run_workflow`：优先读配置 `comfy_url`，缺省回落 `webui_api` 或 `http://127.0.0.1:8188`；处理 `status_str=error`（回执 gen_error 并带详情）、空工作流、连接失败、用户取消（发 `/interrupt` 后回执「已取消（用户停止）」）；用 `finally` 统一清理 `_running_cmd`，取消路径同时丢弃 `_stop_ids`。
+- 用 AST 提取方法源码 + mock ComfyUI 做了单元级验证（12 条断言）。
+
+### 4. 服务端接口加固
+- `/client/jobs?limit=&offset=` 分页并返回 `total`；`/client/status` 的 `client_jobs` 改为已登记总数（`latest` 仍为最近 5 条）。
+- 登记保留上限：`client_jobs.jsonl` 只保留最近 200 条，`client_results/` 只保留最近 100 个成品（按 mtime）；清理全程持同一把 `_lock`（读-改-写），8 线程 × 60 次并发追加压测 0 错误、200 条唯一 id。
+- `/client/gen` 与 `/gen` 共用生成限流桶（`RATE_GEN` 每 60 秒 10 次、`RATE_GEN_HOUR` 每小时 120 次；本机回环豁免）与全站队列上限（`MAX_PENDING_GEN=5`，满时 429 `queue_full`）。
+- 静态 GET（`/client/result/<file>`、`/cangqiong`）不再做按用户流量记账（原 `_net_add` 会解析令牌/写状态文件）。
+
+### 5. 测试全部迁入仓库 `tests/`（可移植）
+- 入口 `tests/run_all.py`：构建校验 → 浏览器（web）→ 桥接（bridge）→ 插件（plugin）→ 端到端（e2e），汇总 PASS/FAIL/SKIP 并设退出码；`--only web|bridge|plugin|e2e|build`、`--skip-web`、`-v`。
+- 浏览器依赖探测：缺 `playwright-core` 或 Chromium 时标记 SKIP 并说明缺什么（`PLAYWRIGHT_CORE`、`CHROMIUM_EXE` 可指定；未设置时回退已知本机路径）。
+- 新增 `tests/e2e/test_served_page.py`：启动真实桥接 `Handler`（随机端口、临时目录、桩掉出站网络），无头浏览器加载它托管的 `/cangqiong` 页面并验证：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与 69 个动作加载、页面 `api()` 调通 `/client/status`/`/client/submit`/`/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误。
+
+## 二、当前测试矩阵（`python tests/run_all.py`）
+
+| 测试 | 断言数 | 内容 |
+|---|---|---|
+| `tools/release/build_web.py --check` | 1 | 构建产物与源码同步 |
+| `tests/web/test_ui_regression.js` | 18 | 标签/管理菜单/无内联事件/主题/移动端 |
+| `tests/web/test_behavior.js` | 11 | 后端探测、无第三方 IP、toast、键盘、reduced-motion、零 `!important`、令牌片段 |
+| `tests/web/test_client_pipeline.js` | 32 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、校验/连接错误、超时、纯本地模式、徽标 |
+| `tests/web/test_client_pipeline_i2i.js` | 5 | 参考图上传、图生图工作流、快照、预览 |
+| `tests/bridge/test_client_registry.py` | 16 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页 |
+| `tests/bridge/test_client_gen.py` | 14 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
+| `tests/plugin/test_bridge_run_workflow.py` | 12 | 成功、执行失败、连接失败、空工作流、取消、状态清理 |
+| `tests/e2e/test_served_page.py` | 10 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口 |
+| **合计** | **119** | **9 项全过（2026-12-27 02:31 最后一次全量）** |
+
+## 三、怎么复核
+
+```powershell
+cd G:\codings\zy\cangqiong-source
+git branch --show-current                 # feature/client-comfyui-pipeline
+git log --oneline -25
+python tools/release/build_web.py --check
+# 本机 playwright 不在默认解析路径时：
+$env:PLAYWRIGHT_CORE = "C:\Users\Administrator\.dsh\profiles\desktop\node_modules\playwright-core"
+python tests/run_all.py
+```
+
+## 四、已知限制（未在真实环境端到端验证）
+
+- 未在真实 AstrBot + 真实 ComfyUI 上跑过完整链路：桥接/插件/前端均以 mock ComfyUI 或桩网络验证；真实 ComfyUI 需要 `--enable-cors-header "*"` 或走反向代理。
+- 客户端管线只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
+- 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
+- `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
