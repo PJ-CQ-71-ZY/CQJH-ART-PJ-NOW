@@ -129,7 +129,7 @@ python main.py --enable-cors-header "*"
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览；上传失败路径（错误提示、按钮恢复、不发 `/prompt`、不登记快照） | 7 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
-| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个）、工作流快照边界（>512 KB 返回 413、数值字段区间钳制、bool/NaN 丢弃）、成品图片校验（拒绝非图片字节与非法 base64、按魔数嗅探 Content-Type、下载需鉴权、`nosniff` + sandbox CSP） | 25 |
+| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个）、工作流快照边界（>512 KB 返回 413、数值字段区间钳制、bool/NaN 丢弃）、成品图片校验（拒绝非图片字节与非法 base64、按魔数嗅探 Content-Type、下载需鉴权、`nosniff` + sandbox CSP）、`/client/jobs` 查询参数健壮性（非数字 limit/offset 回退默认、超大 limit 钳制、offset 越界返回空列表） | 28 |
 | `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status`、`/client/gen` 与 `/gen` 共用生成限流桶（本机回环豁免）、队列上限（满 5 个返回 429 `queue_full`、完成后恢复） | 14 |
 | `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；`/prompt` 返回 error 时回执携带 ComfyUI 错误消息与详情、响应无 prompt_id、ComfyUI 执行失败、连接失败、空工作流、用户取消、/view 下载失败、/view 返回非图片内容（拒绝落盘并回执错误）、无输出图片、状态清理、多张输出图片（顺序保留、各自字节正确落盘） | 23 |
 | `tests/plugin/test_bridge_queue.py` | 插件 `_bridge_run_gen`：工作流命令直接分派（不走文本生成）、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 `gen_error` | 9 |
@@ -137,7 +137,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒）；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘、`bot_cmd.jsonl` 仅含浏览器入队的 1 条 `source: client_comfyui` 工作流命令） | 25 |
 
-合计 11 个测试项 / 209 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 11 个测试项 / 212 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

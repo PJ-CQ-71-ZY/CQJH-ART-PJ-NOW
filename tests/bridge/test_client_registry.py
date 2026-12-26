@@ -117,6 +117,13 @@ code, raw = call('/client/submit', 'POST', {'workflow': {'3': {'class_type': 'KS
 jobs_now = json.loads(call('/client/jobs')[1])['jobs']
 last2 = [x for x in jobs_now if x.get('prompt') == 'bools'][-1]
 check('bool / NaN numeric fields dropped to None', last2.get('width') is None and last2.get('cfg') is None, {k: last2.get(k) for k in ('width', 'cfg')})
+# 10d. /client/jobs query param robustness: non-numeric limit/offset fall back to defaults, oversized limit clamped, huge offset -> empty list
+code, raw = call('/client/jobs?limit=abc&offset=xyz'); jq = json.loads(raw)
+check('/client/jobs invalid limit/offset falls back to defaults', code == 200 and jq.get('total', 0) >= 3 and len(jq.get('jobs', [])) == jq.get('total'), {'code': code, 'total': jq.get('total'), 'len': len(jq.get('jobs', []))})
+code, raw = call('/client/jobs?limit=99999'); jq = json.loads(raw)
+check('/client/jobs oversized limit clamped (still returns available rows)', code == 200 and len(jq.get('jobs', [])) == jq.get('total') and jq.get('total', 0) >= 3, {'code': code, 'len': len(jq.get('jobs', [])), 'total': jq.get('total')})
+code, raw = call('/client/jobs?offset=999'); jq = json.loads(raw)
+check('/client/jobs offset beyond total returns empty list', code == 200 and jq.get('jobs') == [] and jq.get('total', 0) >= 3, {'code': code, 'jobs': jq.get('jobs'), 'total': jq.get('total')})
 # 11. retention: job registry keeps only the latest 200 entries; pagination works; results pruned to 100
 for i in range(215):
     bridge.append_client_job({'prompt': 'p%d' % i, 'workflow': {'1': {'class_type': 'X'}}})
