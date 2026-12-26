@@ -361,6 +361,11 @@ async function applySelection(){
 
 // ---------- 生成 ----------
 async function generate(){
+  // 客户端 ComfyUI 管线（可选）：若在「设置 → 生图管线」里启用了本地 ComfyUI，则工作流在浏览器/本机完成，
+  // 服务端只负责接收成品与工作流快照；未启用时保持原有服务端生成逻辑不变。
+  if (typeof window.CQClientPipeline !== 'undefined' && window.CQClientPipeline.enabled && window.CQClientPipeline.enabled()){
+    return await window.CQClientPipeline.generate({ useI2I: (document.body.classList.contains('i2i-mode') && !!i2iImage), i2iImage: i2iImage });
+  }
   if (!S.caseSel || (!S.modelSel && !MULTI.length)){ logLine('先在左边选类别和模型', 'warn'); return; }
   const _selName = (S.modelSel && S.modelSel.name) ? S.modelSel.name : MULTI.join(' + ');
   let pos = $('pos').value.trim();
@@ -450,6 +455,15 @@ async function poll(){
           logLine('生成完成', 'ok');
           updateStopBtn();
           setLiveProgress('✅ 生成完成（' + new Date().toLocaleTimeString() + '）', true);
+          setTimeout(()=>{ setLiveProgress(''); }, 6000);
+        } else if (it.kind === 'client_done'){
+          S.pending = Math.max(0, S.pending - 1);
+          $('genBtn').disabled = false;
+          for (const f of (it.images || [])) showImage(f);
+          if (it.images && it.images.length && S.lastGen){ S.lastGen.file = it.images[it.images.length - 1]; }
+          logLine('本地 ComfyUI 生成完成' + (it.text ? '：' + it.text : ''), 'ok');
+          updateStopBtn();
+          setLiveProgress('✅ 本地 ComfyUI 生成完成（' + new Date().toLocaleTimeString() + '）', true);
           setTimeout(()=>{ setLiveProgress(''); }, 6000);
         } else if (it.kind === 'gen_error'){
           S.pending = Math.max(0, S.pending - 1);

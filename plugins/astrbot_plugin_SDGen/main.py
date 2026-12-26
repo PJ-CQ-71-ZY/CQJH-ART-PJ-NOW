@@ -4578,7 +4578,7 @@ class SDGenerator(Star):
                     "seq": self._client_seq, "cmd_id": cid,
                     "text": text[:60], "ts": __import__("time").time(),
                 })
-                asyncio.create_task(self._bridge_run_gen(text, cid))
+                asyncio.create_task(self._bridge_run_gen(text, cid, wf=cmd.get("workflow")))
                 self._emit_client_queue()
                 self._bridge_emit({"cmd_id": cid, "ok": True, "kind": "gen_queued", "text": text})
                 return
@@ -4862,7 +4862,63 @@ class SDGenerator(Star):
             except Exception:
                 pass
 
-    async def _bridge_run_gen(self, text: str, cid: str) -> None:
+    async def _bridge_run_workflow(self, wf: dict, cid: str, emit_progress) -> None:
+        """执行客户端构造好的 ComfyUI API 工作流：提交 /prompt，轮询 /history，保存输出并回执 gen_done。"""
+        import os as _os, json as _json, time as _time, uuid as _uuid, base64 as _b64, urllib.parse
+        try:
+            import urllib.request as _u
+        except Exception as e:
+            self._bridge_emit({"cmd_id": cid, "kind": "gen_error", "text": "无法加载 urllib: %s" % e})
+            return
+        try:
+            comfy = str(self.config.get("webui_api") or "http://127.0.0.1:8188").rstrip("/")
+            body = _json.dumps({"prompt": wf, "client_id": _uuid.uuid4().hex}).encode()
+            req = _u.Request(comfy + "/prompt", data=body, headers={"Content-Type": "application/json"})
+            pid = _json.loads(_u.urlopen(req, timeout=60).read()).get("prompt_id")
+            if not pid:
+                raise RuntimeError("ComfyUI 未返回 prompt_id")
+            emit_progress("已提交客户端工作流到 ComfyUI")
+            t0 = _time.time()
+            entry = None
+            while _time.time() - t0 < 1800:
+                await asyncio.sleep(2.0)
+                if cid in self._stop_ids:
+                    try:
+                        _u.urlopen(_u.Request(comfy + "/interrupt", data=b"{}", headers={"Content-Type": "application/json"}), timeout=10).read()
+                    except Exception:
+                        pass
+                    self._stop_ids.discard(cid)
+                    self._running_cmd = ""
+                    self._bridge_emit({"cmd_id": cid, "kind": "gen_error", "text": "已取消（用户停止）"})
+                    return
+                h = _json.loads(_u.urlopen(comfy + "/history/" + pid, timeout=30).read())
+                if pid in h:
+                    entry = h[pid]
+                    break
+            if not entry:
+                raise RuntimeError("等待 ComfyUI 超时")
+            img_dir = _os.path.join(self.BRIDGE_DIR, "bot_images")
+            _os.makedirs(img_dir, exist_ok=True)
+            files = []
+            for node in (entry.get("outputs") or {}).values():
+                for im in (node.get("images") or []):
+                    if not isinstance(im, dict) or not im.get("filename"):
+                        continue
+                    q = urllib.parse.urlencode({"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")})
+                    raw = _u.urlopen(comfy + "/view?" + q, timeout=60).read()
+                    name = "%d_%s" % (int(_time.time()), _os.path.basename(im["filename"]))
+                    with open(_os.path.join(img_dir, name), "wb") as f:
+                        f.write(raw)
+                    files.append(name)
+            if not files:
+                raise RuntimeError("ComfyUI 未产出图片")
+            self._bridge_emit({"cmd_id": cid, "kind": "gen_done", "text": "客户端工作流完成", "images": files})
+            logger.info(f"[桥接生成] 客户端工作流完成，图片 {len(files)} 张")
+        except Exception as e:
+            logger.error(f"[桥接生成] 客户端工作流失败: {e}")
+            self._bridge_emit({"cmd_id": cid, "kind": "gen_error", "text": ("生成失败：" + str(e))[:300]})
+
+    async def _bridge_run_gen(self, text: str, cid: str, wf=None) -> None:
         """客户端触发的生成：排队执行，支持取消与重排"""
         import os as _os
         _entry = None
@@ -4913,6 +4969,10 @@ class SDGenerator(Star):
         ev = _BridgeGenEvent(text, on_text=_emit_progress)
         files = []
         try:
+            if isinstance(wf, dict) and wf:
+                # 客户端提交的 ComfyUI 工作流：直接转发给服务端 ComfyUI 执行（不经过 LLM 提示词翻译）
+                await self._bridge_run_workflow(wf, cid, _emit_progress)
+                return
             async for _ in self._run_generate_image(ev, text, True, True):
                 pass
         except Exception as e:

@@ -1,0 +1,222 @@
+/* ============================================================
+   客户端 ComfyUI 管线（feature/client-comfyui-pipeline 分支）
+   ------------------------------------------------------------
+   设计目标：
+   - 生图算力在「客户端」：浏览器把提示词按本地 ComfyUI 的 /prompt 格式提交到客户端配置的 ComfyUI 地址
+     （默认 http://127.0.0.1:8188），轮询 /history/{prompt_id}，下载 /view?filename=… 取回成品；
+   - 服务端只提供有限模块：登记工作流快照与生成参数、接收客户端回传的成品图、在设置/状态中显示管线开关；
+     服务端不持有模型、不执行工作流、不代客户端连 ComfyUI；
+   - 客户端配置（ComfyUI 地址、模型名、CLIP/VAE、采样器、是否自动上传成品）全部保存在浏览器本地 localStorage，
+     不随账号同步到服务端。
+   启用方式：设置 → 生图管线 → 选择「客户端 ComfyUI（本机）」。
+   ============================================================ */
+(function () {
+  'use strict';
+  var LS = 'cangqiong.clientPipeline.v1';
+  var DEFAULTS = {
+    mode: 'server',              // server | client
+    comfyUrl: 'http://127.0.0.1:8188',
+    model: '',                   // Checkpoint 文件名（客户端本地）
+    clip: '', vae: '',
+    sampler: 'euler', scheduler: 'normal', steps: 20, cfg: 7, width: 768, height: 1024,
+    uploadResult: true,          // 成品回传服务端登记（服务端只存不推理）
+    autoStartServer: false       // 预留：客户端管线不要求服务端运行 ComfyUI
+  };
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(LS);
+      var o = raw ? JSON.parse(raw) : {};
+      return Object.assign({}, DEFAULTS, o && typeof o === 'object' ? o : {});
+    } catch (e) { return Object.assign({}, DEFAULTS); }
+  }
+  function save(patch) {
+    var cur = load();
+    Object.assign(cur, patch || {});
+    try { localStorage.setItem(LS, JSON.stringify(cur)); } catch (e) {}
+    return cur;
+  }
+  function enabled() { return load().mode === 'client'; }
+  function base() { return String(load().comfyUrl || DEFAULTS.comfyUrl).replace(/\/+$/, ''); }
+
+  // ---- 构造本地 ComfyUI 的 API 工作流（最小可运行图：Checkpoint → CLIP 编码 → KSampler → VAE 解码 → 保存） ----
+  function buildWorkflow(prompt, negative, opts) {
+    var p = load();
+    opts = opts || {};
+    var model = opts.model || p.model || '';
+    var w = Math.round(Number(opts.width || p.width || 768));
+    var h = Math.round(Number(opts.height || p.height || 1024));
+    var seed = (opts.seed !== undefined && opts.seed !== null && String(opts.seed).trim() !== '') ? Number(opts.seed) : Math.floor(Math.random() * 2147483647);
+    var wf = {
+      '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model || 'model.safetensors' } },
+      '5': { class_type: 'EmptyLatentImage', inputs: { width: w, height: h, batch_size: 1 } },
+      '6': { class_type: 'CLIPTextEncode', inputs: { text: String(prompt || ''), clip: ['4', 1] } },
+      '7': { class_type: 'CLIPTextEncode', inputs: { text: String(negative || ''), clip: ['4', 1] } },
+      '3': { class_type: 'KSampler', inputs: { seed: seed, steps: Math.round(Number(opts.steps || p.steps || 20)), cfg: Number(opts.cfg || p.cfg || 7), sampler_name: p.sampler || 'euler', scheduler: p.scheduler || 'normal', denoise: opts.denoise !== undefined ? Number(opts.denoise) : 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+      '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+      '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'cangqiong_client', images: ['8', 0] } }
+    };
+    if (opts.i2iImage) {
+      wf['10'] = { class_type: 'LoadImage', inputs: { image: opts.i2iFileName || 'input.png' } };
+      wf['11'] = { class_type: 'VAEEncode', inputs: { pixels: ['10', 0], vae: ['4', 2] } };
+      wf['3'].inputs.latent_image = ['11', 0];
+      wf['3'].inputs.denoise = opts.denoise !== undefined ? Number(opts.denoise) : 0.55;
+    }
+    return { workflow: wf, seed: seed, width: w, height: h, model: model };
+  }
+
+  function toastSafe(msg, kind) { try { if (typeof window.toast === 'function') window.toast(msg, kind); } catch (e) {} }
+  function logSafe(msg, cls) { try { if (typeof window.logLine === 'function') window.logLine(msg, cls); } catch (e) {} }
+
+  async function comfyFetch(path, opts, timeoutMs) {
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, timeoutMs || 8000);
+    try {
+      var r = await fetch(base() + path, Object.assign({ cache: 'no-store', signal: ctl.signal }, opts || {}));
+      if (!r.ok) { var m = 'HTTP ' + r.status; try { var j = await r.json(); m = (j && (j.error && (j.error.message || j.error))) || m; } catch (e) {} throw new Error(String(m)); }
+      return r;
+    } finally { clearTimeout(t); }
+  }
+  async function pingComfy() {
+    try {
+      var r = await comfyFetch('/system_stats', null, 3000);
+      var j = await r.json().catch(function () { return {}; });
+      return { ok: true, device: (j && j.system && (j.system.comfyui_version || j.system.os)) || 'ok' };
+    } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  }
+  async function listCheckpoints() {
+    try {
+      var r = await comfyFetch('/object_info/CheckpointLoaderSimple', null, 5000);
+      var j = await r.json();
+      var arr = (j && j.CheckpointLoaderSimple && j.CheckpointLoaderSimple.input && j.CheckpointLoaderSimple.input.required && j.CheckpointLoaderSimple.input.required.ckpt_name) || [];
+      return Array.isArray(arr[0]) ? arr[0] : [];
+    } catch (e) { return []; }
+  }
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  async function waitForImage(promptId, onProgress) {
+    for (var i = 0; i < 240; i++) {
+      await sleep(1500);
+      var r = await comfyFetch('/history/' + encodeURIComponent(promptId), null, 8000);
+      var j = await r.json();
+      var entry = j && j[promptId];
+      if (!entry) { if (onProgress) onProgress('等待 ComfyUI 完成…'); continue; }
+      if (entry.status && entry.status.status_str === 'error') throw new Error('ComfyUI 执行失败');
+      var outputs = entry.outputs || {};
+      for (var k in outputs) {
+        var imgs = outputs[k] && outputs[k].images;
+        if (imgs && imgs.length) return imgs[0];
+      }
+      if (onProgress) onProgress('ComfyUI 已排队/执行中…');
+    }
+    throw new Error('等待 ComfyUI 超时（6 分钟）');
+  }
+  async function fetchImageAsDataUrl(img) {
+    var q = '?filename=' + encodeURIComponent(img.filename) + '&subfolder=' + encodeURIComponent(img.subfolder || '') + '&type=' + encodeURIComponent(img.type || 'output');
+    var r = await comfyFetch('/view' + q, null, 30000);
+    var blob = await r.blob();
+    return await new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '')); };
+      fr.onerror = function () { reject(new Error('读取成品图失败')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  // ---- 主流程：本地 ComfyUI 生成 →（可选）成品回传服务端登记 ----
+  async function generate(opts) {
+    opts = opts || {};
+    var btn = document.getElementById('genBtn');
+    var pos = (document.getElementById('pos') && document.getElementById('pos').value || '').trim();
+    if (!pos) { logSafe('请先写正向提示词', 'warn'); return; }
+    var neg = (document.getElementById('neg') && document.getElementById('neg').value || '').trim();
+    var cfg = load();
+    if (!cfg.model) { toastSafe('请先在「设置 → 生图管线」填写本地 ComfyUI 的 Checkpoint 模型名', 'err'); try { switchTab('settings'); } catch (e) {} return; }
+    if (btn) btn.disabled = true;
+    try {
+      var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: cfg.width, height: cfg.height, seed: (document.getElementById('seed') || {}).value, denoise: opts.denoise });
+      logSafe('客户端管线：提交到本地 ComfyUI ' + base(), 'ok');
+      try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 本地 ComfyUI 生成中…', false); } catch (e) {}
+      var r = await comfyFetch('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: built.workflow, client_id: 'cangqiong-web-' + Math.random().toString(36).slice(2, 8) }) }, 15000);
+      var j = await r.json();
+      if (!j || !j.prompt_id) throw new Error((j && j.error && (j.error.message || j.error)) || 'ComfyUI 未返回 prompt_id');
+      var img = await waitForImage(j.prompt_id, function (m) { try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ ' + m, false); } catch (e) {} });
+      var dataUrl = await fetchImageAsDataUrl(img);
+      // 展示成品
+      try {
+        if (typeof showImage === 'function') showImage('client://' + img.filename);
+        var stage = document.getElementById('stage');
+        if (stage) { stage.innerHTML = ''; var im = document.createElement('img'); im.alt = '本地 ComfyUI 成品'; im.src = dataUrl; stage.appendChild(im); }
+        var meta = document.getElementById('meta'); if (meta) meta.textContent = img.filename + ' · 本地 ComfyUI';
+      } catch (e) {}
+      // 成品回传服务端登记（服务端只保存，不推理）
+      var uploaded = null;
+      if (cfg.uploadResult) {
+        try {
+          var resUp = await api('/client/result', { job_id: j.prompt_id, image: dataUrl });
+          if (resUp && resUp.ok) uploaded = resUp.file;
+        } catch (e) { logSafe('成品回传服务端失败（仅保留本地结果）：' + (e.message || e), 'warn'); }
+      }
+      // 提交工作流快照给服务端留档（不含客户端配置中的任何凭据；仅 ComfyUI 地址与模型名用于溯源）
+      try {
+        await api('/client/submit', { kind: 'image', prompt: pos, negative: neg, workflow: built.workflow, width: built.width, height: built.height, steps: built.steps, cfg: built.cfg, seed: built.seed, model: built.model, comfy_url: base(), client: 'cangqiong-web', result_file: uploaded });
+      } catch (e) { logSafe('工作流快照登记失败：' + (e.message || e), 'warn'); }
+      logSafe('本地 ComfyUI 生成完成：' + img.filename + (uploaded ? '（已回传服务端登记）' : ''), 'ok');
+      toastSafe('生成完成（本地 ComfyUI）', 'ok');
+      try { if (typeof setLiveProgress === 'function') setLiveProgress('✅ 本地 ComfyUI 生成完成', true); setTimeout(function () { try { setLiveProgress(''); } catch (e) {} }, 6000); } catch (e) {}
+      return { ok: true, filename: img.filename, uploaded: uploaded, dataUrl: dataUrl };
+    } catch (e) {
+      var msg = String(e && e.message || e);
+      logSafe('客户端 ComfyUI 生成失败：' + msg, 'err');
+      toastSafe('本地 ComfyUI 生成失败：' + msg, 'err');
+      try { if (typeof setLiveProgress === 'function') setLiveProgress('❌ 本地 ComfyUI 失败：' + msg, true); } catch (e2) {}
+    } finally { if (btn) btn.disabled = false; }
+  }
+
+  // ---- 设置界面：在设置页追加「生图管线」分区（仅在客户端模式下展示输入框） ----
+  function ensureSettingsUI() {
+    var pane = document.getElementById('settingsPane');
+    if (!pane || document.getElementById('clientPipeSection')) return;
+    var cfg = load();
+    var sec = document.createElement('div');
+    sec.id = 'clientPipeSection';
+    sec.innerHTML = [
+      '<h3 style="margin-top:18px">生图管线</h3>',
+      '<div class="row"><label for="pipeMode">管线</label>',
+      '  <select id="pipeMode"><option value="server">服务端（原逻辑）</option><option value="client">客户端 ComfyUI（本机）</option></select></div>',
+      '<div class="row"><label for="pipeComfyUrl">ComfyUI 地址</label><input id="pipeComfyUrl" type="text" placeholder="http://127.0.0.1:8188" style="flex:1"></div>',
+      '<div class="row"><label for="pipeModel">Checkpoint</label><input id="pipeModel" type="text" placeholder="model.safetensors" style="flex:1"><button type="button" class="btn ghost" id="pipeListModels">读取模型列表</button></div>',
+      '<div class="row"><label for="pipeSampler">采样器</label><input id="pipeSampler" type="text" placeholder="euler" style="width:120px"><label for="pipeSteps" style="width:auto">步数</label><input id="pipeSteps" type="number" min="1" max="200" style="width:74px"><label for="pipeCfg" style="width:auto">CFG</label><input id="pipeCfg" type="number" min="0" max="30" step="0.5" style="width:74px"></div>',
+      '<div class="row"><label></label><label style="width:auto"><input type="checkbox" id="pipeUpload"> 成品回传服务端登记（服务端只保存不推理）</label></div>',
+      '<div class="row appearance-actions"><label></label><button type="button" class="btn" id="pipeSave">保存管线配置（仅本机）</button><button type="button" class="btn ghost" id="pipeTest">测试 ComfyUI 连接</button><span id="pipeStatus" class="hint" role="status" aria-live="polite"></span></div>',
+      '<div class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:12px">管线配置只保存在本机浏览器（localStorage），不上传账号；服务端只登记工作流快照与成品图。</div>'
+    ].join('');
+    pane.appendChild(sec);
+    document.getElementById('pipeMode').value = cfg.mode;
+    document.getElementById('pipeComfyUrl').value = cfg.comfyUrl;
+    document.getElementById('pipeModel').value = cfg.model;
+    document.getElementById('pipeSampler').value = cfg.sampler;
+    document.getElementById('pipeSteps').value = cfg.steps;
+    document.getElementById('pipeCfg').value = cfg.cfg;
+    document.getElementById('pipeUpload').checked = !!cfg.uploadResult;
+    document.getElementById('pipeSave').addEventListener('click', function () {
+      save({ mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked });
+      document.getElementById('pipeStatus').textContent = '已保存到本机';
+      toastSafe('生图管线配置已保存到本机', 'ok');
+    });
+    document.getElementById('pipeTest').addEventListener('click', async function () {
+      var st = document.getElementById('pipeStatus'); st.textContent = '检测中…';
+      var r = await pingComfy();
+      st.textContent = r.ok ? 'ComfyUI 已连接（' + r.device + '）' : '连接失败：' + r.error;
+    });
+    document.getElementById('pipeListModels').addEventListener('click', async function () {
+      var st = document.getElementById('pipeStatus'); st.textContent = '读取模型列表…';
+      var arr = await listCheckpoints();
+      if (!arr.length) { st.textContent = '未读取到模型（请确认 ComfyUI 已启动且有 Checkpoint）'; return; }
+      document.getElementById('pipeModel').value = arr[0];
+      st.textContent = '发现 ' + arr.length + ' 个模型，已填入第一个：' + arr[0];
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureSettingsUI); else ensureSettingsUI();
+
+  window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, buildWorkflow: buildWorkflow, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
+})();

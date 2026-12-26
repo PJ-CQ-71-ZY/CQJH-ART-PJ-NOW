@@ -78,6 +78,8 @@ MANIFEST = os.path.join(STATE, "bot_manifest.json")
 CMDFILE = os.path.join(STATE, "bot_cmd.jsonl")
 OUTFILE = os.path.join(STATE, "bot_out.jsonl")
 UIFILE = os.path.join(STATE, "bot_ui.json")
+CLIENT_JOBS = os.path.join(STATE, "client_jobs.jsonl")   # 客户端 ComfyUI 工作流提交队列（由 /client/submit 追加）
+CLIENT_RESULTS_DIR = os.path.join(STATE, "client_results")  # 客户端回传的成品图（由 /client/result 写入，供 /image 下载）
 
 os.makedirs(STATE, exist_ok=True)
 
@@ -271,6 +273,7 @@ def read_ui():
     ui = _read_json(UIFILE, {})
     out = dict(DEFAULTS_UI)
     out.update(ui if isinstance(ui, dict) else {})
+    out["client_pipeline"] = True   # 服务端支持客户端 ComfyUI 管线：登记工作流快照与回传成品（服务端不推理）
     return out
 
 
@@ -282,6 +285,53 @@ def append_cmd(cmd: dict):
         with open(CMDFILE, "a", encoding="utf-8") as f:
             f.write(json.dumps(cmd, ensure_ascii=False) + "\n")
         return cmd["id"]
+
+
+
+def client_jobs_path() -> str:
+    return CLIENT_JOBS
+
+
+def append_client_job(job: dict) -> str:
+    """客户端本地 ComfyUI 跑完工作流后提交的成品：只保存结果与溯源信息，服务端不再执行生成。"""
+    import secrets as _secrets
+    job = dict(job or {})
+    job["id"] = "cl-" + _secrets.token_hex(6)
+    job["ts"] = time.time()
+    job.setdefault("status", "client_done")
+    os.makedirs(CLIENT_RESULTS_DIR, exist_ok=True)
+    with _lock:
+        with open(CLIENT_JOBS, "a", encoding="utf-8") as f:
+            f.write(json.dumps(job, ensure_ascii=False) + "\n")
+    return job["id"]
+
+
+def read_client_jobs(limit: int = 200):
+    out = []
+    try:
+        with open(CLIENT_JOBS, encoding="utf-8") as f:
+            lines = f.readlines()[-limit:]
+        for ln in lines:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                out.append(json.loads(ln))
+            except Exception:
+                pass
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def save_client_result(job_id: str, data: bytes) -> str:
+    import secrets as _secrets
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id or "")) or ("res-" + _secrets.token_hex(4))
+    os.makedirs(CLIENT_RESULTS_DIR, exist_ok=True)
+    name = safe_id + ".png"
+    with open(os.path.join(CLIENT_RESULTS_DIR, name), "wb") as f:
+        f.write(data)
+    return name
 
 
 OUT_OFFSET_FILE = os.path.join(STATE, "bot_out.offset")
@@ -593,6 +643,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, code, obj, extra_headers=None):
+        """JSON 响应；extra_headers 用于按角色/开关附加的响应头（如客户端管线能力）。"""
+        self._log_status(code)
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        try:
+            _net_add(self, out=len(body))
+        except Exception:
+            pass
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        for _k, _v in (extra_headers or {}).items():
+            self.send_header(_k, _v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1246,6 +1313,29 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 # 失败就退回原图
                 pass
+        if u.path.startswith("/client/result/"):
+            # 客户端本地 ComfyUI 产出、经 /client/result 回传的成品图
+            name = os.path.basename(u.path[len("/client/result/"):])
+            path = os.path.join(CLIENT_RESULTS_DIR, name)
+            if not os.path.isfile(path):
+                return self._send(404, {"error": "not_found"})
+            try:
+                with open(path, "rb") as _cf:
+                    _cdata = _cf.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(_cdata)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(_cdata)
+                try:
+                    _net_add(self, out=len(_cdata))
+                except Exception:
+                    pass
+                return
+            except Exception as e:
+                return self._send(500, {"error": str(e)[:120]})
         if u.path.startswith("/image/"):
             import mimetypes
             name = os.path.basename(u.path[len("/image/"):])
@@ -1325,6 +1415,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if u.path == "/client/status":
+            # 客户端本地 ComfyUI 管线：服务端只负责登记回传结果，不执行工作流
+            jobs = read_client_jobs(50)
+            return self._send(200, {"ok": True, "server_side_inference": False, "client_jobs": len(jobs),
+                                     "latest": jobs[-5:]})
+        if u.path == "/client/jobs":
+            return self._send(200, {"ok": True, "jobs": read_client_jobs(200)})
         if u.path == "/out":
             since = float((q.get("since") or ["0"])[0] or 0)
             client = (q.get("cid") or ["default"])[0] or "default"
@@ -1366,6 +1463,45 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 _p3rank = 0
             return _plan3d.handle_post(self, u.path, body, _p3user, rank=_p3rank)
+        if u.path == "/client/submit":
+            # 客户端已在本机 ComfyUI 完成生成，提交工作流快照与成品图引用；服务端不做任何推理
+            try:
+                wf = body.get("workflow")
+                if not isinstance(wf, (dict, list)) or not wf:
+                    return self._send(400, {"error": "bad_workflow", "message": "缺少有效的 ComfyUI 工作流"})
+                user = _auth.resolve(_req_token(self, body))
+                job = {
+                    "kind": str(body.get("kind") or "image")[:20],
+                    "prompt": str(body.get("prompt") or "")[:4000],
+                    "negative": str(body.get("negative") or "")[:2000],
+                    "workflow": wf,
+                    "width": body.get("width"), "height": body.get("height"),
+                    "steps": body.get("steps"), "cfg": body.get("cfg"), "seed": body.get("seed"),
+                    "model": str(body.get("model") or "")[:200],
+                    "client": str(body.get("client") or "")[:120],
+                    "comfy_url": str(body.get("comfy_url") or "")[:200],
+                    "user": user.get("name") or "",
+                    "source": "client_comfyui",
+                }
+                jid = append_client_job(job)
+                return self._send(200, {"ok": True, "id": jid, "status": "client_done"})
+            except Exception as e:
+                return self._send(400, {"error": "bad_request", "message": str(e)[:200]})
+        if u.path == "/client/result":
+            # 客户端上传本地 ComfyUI 产出的成品图（data URL 或 base64），服务端只落盘
+            try:
+                raw_b64 = str(body.get("image") or "")
+                if "," in raw_b64:
+                    raw_b64 = raw_b64.split(",", 1)[1]
+                data = base64.b64decode(raw_b64)
+                if not data:
+                    return self._send(400, {"error": "empty_image"})
+                if len(data) > 25 * 1024 * 1024:
+                    return self._send(413, {"error": "too_large"})
+                name = save_client_result(str(body.get("job_id") or ""), data)
+                return self._send(200, {"ok": True, "file": name})
+            except Exception as e:
+                return self._send(400, {"error": "bad_image", "message": str(e)[:160]})
         if u.path == "/select_case":
             case = body.get("case")
             ui = read_ui()
@@ -2187,6 +2323,26 @@ class Handler(BaseHTTPRequestHandler):
                 results = [cmap.get(t, t) for t in texts]
             return self._send(200, {"ok": True, "lang": lang, "results": results})
 
+        if u.path == "/client/gen":
+            # 客户端 ComfyUI 管线：客户端把工作流与参数发给桥接，桥接只做校验/转发到服务端 ComfyUI 执行。
+            # 说明：本接口是 /gen 的姊妹入口，客户端不直接暴露 ComfyUI 时使用；工作流仍由客户端构造。
+            try:
+                wf = body.get("workflow")
+                if not isinstance(wf, dict) or not wf:
+                    return self._send(400, {"error": "bad_workflow", "message": "缺少有效的 ComfyUI 工作流"})
+                _user, _ip, _err = _gate(self, body, "文生图")
+                if _err:
+                    return self._send(429 if _err.get("error") == "limited" else 403, _err)
+                cid = append_cmd({"kind": "gen", "text": str(body.get("text") or ""), "workflow": wf,
+                                  "client": body.get("client_id") or "cangqiong-client",
+                                  "source": "client_comfyui"})
+                _auth.audit_add(_ip, "文生图", _user.get("name", "未登录"),
+                                {"prompt": str(body.get("prompt") or "")[:20000], "negative": str(body.get("negative") or "")[:20000],
+                                 "cmd_id": cid, "status": "queued", "queue_pos": pending_gen_count() + 1,
+                                 "perm": _user.get("perm", "")})
+                return self._send(200, {"ok": True, "cmd_id": cid})
+            except Exception as e:
+                return self._send(400, {"error": "bad_request", "message": str(e)[:200]})
         if u.path == "/gen":
             text = (body.get("text") or "").strip()
             if not text:
