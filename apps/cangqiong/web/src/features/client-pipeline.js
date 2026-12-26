@@ -72,15 +72,20 @@
     var model = opts.model || p.model || '';
     var w = Math.round(Number(opts.width || p.width || 768));
     var h = Math.round(Number(opts.height || p.height || 1024));
-    var seed = (opts.seed !== undefined && opts.seed !== null && String(opts.seed).trim() !== '') ? Number(opts.seed) : Math.floor(Math.random() * 2147483647);
+    var seedRaw = (opts.seed !== undefined && opts.seed !== null && String(opts.seed).trim() !== '') ? Number(opts.seed) : NaN;
+    // 种子：留空 / 非数值 / 负数时随机生成（ComfyUI 种子为非负整数）
+    var seed = (isFinite(seedRaw) && seedRaw >= 0) ? Math.floor(seedRaw) : Math.floor(Math.random() * 2147483647);
     // 自定义工作流模板（可选）：localStorage 中 workflowTemplate 为 ComfyUI API 格式 JSON；
     // 支持占位符替换：字符串值中的 __PROMPT__ / __NEGATIVE__ / __SEED__ / __STEPS__ / __CFG__ / __WIDTH__ / __HEIGHT__ / __MODEL__ / __DENOISE__ / __IMAGE__
     var tpl = null;
     try { if (typeof p.workflowTemplate === 'string' && p.workflowTemplate.trim()) tpl = JSON.parse(p.workflowTemplate); } catch (e) { tpl = null; }
     if (tpl && typeof tpl === 'object' && !Array.isArray(tpl) && Object.keys(tpl).length) {
-      var stepsV = Math.round(Number(opts.steps || p.steps || 20));
-      var cfgV = Number(opts.cfg || p.cfg || 7);
+      var stepsV = Math.round(Number(opts.steps !== undefined ? opts.steps : p.steps));
+      if (!isFinite(stepsV) || stepsV < 1) stepsV = 20;
+      var cfgV = Number(opts.cfg !== undefined ? opts.cfg : p.cfg);
+      if (!isFinite(cfgV)) cfgV = 7;
       var denoiseV = opts.denoise !== undefined ? Number(opts.denoise) : 1;
+      if (!isFinite(denoiseV)) denoiseV = 1;
       // 值可以是字符串或数字：整串等于占位符时按目标类型替换，子串出现时按字符串拼接
       var rep = { '__PROMPT__': String(prompt || ''), '__NEGATIVE__': String(negative || ''), '__SEED__': seed, '__STEPS__': stepsV, '__CFG__': cfgV, '__WIDTH__': w, '__HEIGHT__': h, '__MODEL__': String(model || ''), '__DENOISE__': denoiseV, '__IMAGE__': String(opts.i2iFileName || 'cangqiong_input.png') };
       var fill = function (v) {
@@ -101,7 +106,7 @@
       '5': { class_type: 'EmptyLatentImage', inputs: { width: w, height: h, batch_size: 1 } },
       '6': { class_type: 'CLIPTextEncode', inputs: { text: String(prompt || ''), clip: ['4', 1] } },
       '7': { class_type: 'CLIPTextEncode', inputs: { text: String(negative || ''), clip: ['4', 1] } },
-      '3': { class_type: 'KSampler', inputs: { seed: seed, steps: Math.round(Number(opts.steps || p.steps || 20)), cfg: Number(opts.cfg || p.cfg || 7), sampler_name: p.sampler || 'euler', scheduler: p.scheduler || 'normal', denoise: opts.denoise !== undefined ? Number(opts.denoise) : 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+      '3': { class_type: 'KSampler', inputs: { seed: seed, steps: (function(){ var v = Math.round(Number(opts.steps !== undefined ? opts.steps : p.steps)); return (isFinite(v) && v >= 1) ? v : 20; })(), cfg: (function(){ var v = Number(opts.cfg !== undefined ? opts.cfg : p.cfg); return isFinite(v) ? v : 7; })(), sampler_name: p.sampler || 'euler', scheduler: p.scheduler || 'normal', denoise: (opts.denoise !== undefined && isFinite(Number(opts.denoise))) ? Number(opts.denoise) : 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
       '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
       '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'cangqiong_client', images: ['8', 0] } }
     };

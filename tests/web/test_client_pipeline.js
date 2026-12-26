@@ -164,6 +164,19 @@ function finish(out, errors) {
   const pureNet = { before: beforePure, after: afterPure, img: await page.evaluate(() => !!document.querySelector('#stage img')) };
   check('pure-local: server sees zero submit/result calls during the run (only background /out poll)', afterPure.submit === beforePure.submit && afterPure.result === beforePure.result && pureNet.img === true, pureNet);
   await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = true; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  // ---- buildWorkflow numeric robustness: empty/non-numeric/negative seed -> non-negative integer; zero/NaN steps/cfg fall back to defaults; cfg=0 preserved ----
+  const bnum = await page.evaluate(() => {
+    const P = window.CQClientPipeline; const savedRaw = localStorage.getItem(P.LS_KEY);
+    try {
+      const wf1 = P.buildWorkflow('p', '', { model: 'm.safetensors', seed: 'abc', steps: 0, cfg: 'xyz', denoise: 'oops', width: 0, height: -1 });
+      const wf2 = P.buildWorkflow('p', '', { model: 'm.safetensors', seed: '-5', steps: 30, cfg: 0 });
+      const wf3 = P.buildWorkflow('p', '', { model: 'm.safetensors', seed: ' 42.9 ', steps: 25, cfg: 8.5 });
+      return { s1: wf1.workflow['3'].inputs, s2: wf2.workflow['3'].inputs, s3: wf3.workflow['3'].inputs, wh1: wf1.workflow['5'].inputs, seedRet: wf3.seed };
+    } finally { if (savedRaw !== null) localStorage.setItem(P.LS_KEY, savedRaw); }
+  });
+  check('bad seed becomes non-negative integer; NaN steps/cfg/denoise fall back to defaults', Number.isInteger(bnum.s1.seed) && bnum.s1.seed >= 0 && bnum.s1.seed <= 2147483647 && bnum.s1.steps === 20 && bnum.s1.cfg === 7 && bnum.s1.denoise === 1, { seed: bnum.s1.seed, steps: bnum.s1.steps, cfg: bnum.s1.cfg, denoise: bnum.s1.denoise });
+  check('negative seed is replaced; explicit cfg=0 is preserved (not coerced to 7)', bnum.s2.seed >= 0 && Number.isInteger(bnum.s2.seed) && bnum.s2.cfg === 0 && bnum.s2.steps === 30, { seed: bnum.s2.seed, cfg: bnum.s2.cfg, steps: bnum.s2.steps });
+  check('numeric string seed is floored; fractional cfg kept', bnum.s3.seed === 42 && bnum.seedRet === 42 && bnum.s3.cfg === 8.5 && bnum.s3.steps === 25, { seed: bnum.s3.seed, cfg: bnum.s3.cfg, steps: bnum.s3.steps });
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
