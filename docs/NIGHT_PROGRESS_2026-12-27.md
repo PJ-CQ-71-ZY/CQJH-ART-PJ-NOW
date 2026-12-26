@@ -84,7 +84,7 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 ## 3.1 可移植性实测（2026-12-27 06:21 最终复验）
 
 - 用 `python tools/release/source_export.py --out ../_work/portable-check4.zip` 打包（132 文件，约 20.75 MB），解压到工作区外的一个全新目录（非 git 仓库、路径完全不同）。
-- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，当时全部 **217 条断言**通过（之后又补了 `/client/gen` 工作流大小上限 2 条与插件 `stop` 命令 3 条测试，当前为 **222 条**，见测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
+- 在该目录直接运行 `python tests/run_all.py`（带 `PLAYWRIGHT_CORE`）：**TOTAL 11 PASS 11 FAIL 0 SKIP 0**，当时全部 **217 条断言**通过（之后又补了 `/client/gen` 工作流大小上限 2 条、插件 `stop` 命令 3 条与桥接 `/stop` 路由 4 条测试，当前为 **226 条**，见测试矩阵）——证明测试与构建产物不依赖原仓库路径或 git 历史。
 - 不带 `PLAYWRIGHT_CORE` 时：`tests/run_all.py --skip-web` 的 7 项（构建校验 + 桥接 + 插件 + 端到端）全部通过；浏览器测试组在缺少依赖时标记 SKIP。
 - 测试的 Playwright/Chromium 探测已去硬编码：按当前用户目录（`~/.dsh/...`、`%LOCALAPPDATA%/ms-playwright` 等）自动推导，`tests/` 下无用户名或机器路径硬编码。
 
