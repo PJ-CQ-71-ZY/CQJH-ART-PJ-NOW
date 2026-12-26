@@ -121,6 +121,21 @@ function findBrowser() {
     await page.waitForTimeout(300);
     const badTpl = await page.evaluate(() => ({ status: document.getElementById('pipeStatus').textContent, tpl: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').workflowTemplate }));
     check('invalid template rejected in real settings page', /不是合法 JSON/.test(badTpl.status) && (badTpl.tpl === '' || badTpl.tpl === undefined), badTpl);
+    // ---- 执行位置下拉（真实托管页）：选项齐全，选 server 保存后 localStorage.clientExec=server、徽标变服务端，切回 local 恢复 ----
+    const execOpts = await page.evaluate(() => { const sel = document.getElementById('pipeExec'); return sel ? Array.from(sel.options).map(o => o.value) : []; });
+    check('execution place select has local/server options', execOpts.length === 2 && execOpts[0] === 'local' && execOpts[1] === 'server', execOpts);
+    // 前面的非法模板测试还在输入框里留着 '{broken'，先清空（否则保存会被模板校验拒绝，这正是预期行为）
+    await page.fill('#pipeTemplate', '');
+    await page.selectOption('#pipeExec', 'server');
+    await page.click('#pipeSave');
+    await page.waitForTimeout(350);
+    const execSrv = await page.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').clientExec, badge: document.getElementById('pipeBadge').textContent }));
+    check('saving execution place=server persists and badge shows 服务端 ComfyUI', execSrv.stored === 'server' && execSrv.badge === '服务端 ComfyUI', execSrv);
+    await page.selectOption('#pipeExec', 'local');
+    await page.click('#pipeSave');
+    await page.waitForTimeout(350);
+    const execLoc = await page.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1') || '{}').clientExec, badge: document.getElementById('pipeBadge').textContent }));
+    check('switching execution place back to local persists and badge shows 本地 ComfyUI', execLoc.stored === 'local' && execLoc.badge === '本地 ComfyUI', execLoc);
     // 恢复服务端模式，避免影响后续状态（先清掉刚才故意输入的非法模板，否则保存会被校验拒绝）
     await page.fill('#pipeTemplate', '');
     await page.selectOption('#pipeMode', 'server');
