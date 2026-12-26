@@ -1127,6 +1127,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         if u.path == "/health":
+            _server_public_ip_async()
             return self._send(200, {"ok": True, "ts": time.time()})
         if u.path == "/manifest":
             manifest = _read_json(MANIFEST, {"plugins": []})
@@ -2377,7 +2378,36 @@ def _server_public_ip():
                 continue
     return ""
 
+
+
+def _server_public_ip_async():
+    """后台线程刷新服务器公网 IP（非阻塞）。仅当已成功缓存过一次才触发刷新，避免外网不可达时反复尝试。"""
+    try:
+        if not _server_pub.get("ip"):
+            return
+        if time.time() - float(_server_pub.get("ts") or 0) < 3600:
+            return
+        if _server_pub.get("refreshing"):
+            return
+        _server_pub["refreshing"] = True
+        def _work():
+            try:
+                _server_pub["ip"] = ""
+                _server_pub["ts"] = 0.0
+                _server_public_ip()
+            finally:
+                _server_pub["refreshing"] = False
+        threading.Thread(target=_work, daemon=True).start()
+    except Exception:
+        pass
+
 def _req_ip(handler) -> str:
+    """请求来源地址（审计/限流用）。
+
+    绝不在请求线程里做任何出站网络调用：本机直连（127.0.0.1）不再同步查询 api.ipify.org 等
+    第三方服务来“替代”公网 IP（外网不可达时代理超时会让每个本机请求挂起数十秒）。
+    服务器自身公网 IP 只读取后台线程刷新的缓存；未刷新时直接用回环地址。
+    """
     try:
         pub = (handler.headers.get("X-Public-IP", "") or "").strip()
         if pub:
@@ -2386,11 +2416,8 @@ def _req_ip(handler) -> str:
         if xff:
             return xff.split(",")[0].strip()
         ip = handler.client_address[0]
-        # 本机直连（127.0.0.1）→ 用服务器自身公网 IP 代替
         if ip in ("127.0.0.1", "::1"):
-            real = _server_public_ip()
-            if real:
-                return real
+            return _server_pub.get("ip") or "127.0.0.1"
         return ip
     except Exception:
         return "?"
