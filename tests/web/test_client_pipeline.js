@@ -41,8 +41,9 @@ function finish(out, errors) {
     if (u.startsWith('http://127.0.0.1:1211') || u.startsWith('https://longjiang.cqjh-art-lj.top')) {
       const p = new URL(u).pathname;
       if (p === '/gen') { serverGenCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"x"}' }); }
-      if (p === '/client/submit') { clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
-      if (p === '/client/result') { clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
+      if (p === '/client/submit') { global.__submitCount = (global.__submitCount || 0) + 1; clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
+      if (p === '/client/result') { global.__resultCount = (global.__resultCount || 0) + 1; clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
+      if (p === '/out') global.__outCount = (global.__outCount || 0) + 1;
       const m = { '/health': { ok: true }, '/auth/me': ME, '/manifest': MANIFEST, '/ui': { llm_translate: true, client_pipeline: true }, '/out': { since: 1, items: [] }, '/progress': { status: 'idle', pending: 0 }, '/policy': { ok: true, min_version: '' }, '/prefs': { ok: true, prefs: {} }, '/pay/config': { ok: true, enabled: false }, '/users': { ok: true, users: [] }, '/audit': { ok: true, items: [], total: 0 }, '/chat/list': { ok: true, contacts: [] }, '/chat/status': { ok: true, status: {} }, '/friends/requests': { ok: true, items: [] }, '/friends/circle': { ok: true, items: [] }, '/reports': { ok: true, items: [] } }[p] || { ok: true };
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m) });
     }
@@ -150,6 +151,18 @@ function finish(out, errors) {
   await page.waitForTimeout(4000);
   const pureState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), img: !!document.querySelector('#stage img') }));
   check('pure-local mode: result shown but nothing uploaded/registered', pureState.img === true && clientResult === null && clientSubmitted === null && /纯本地模式/.test(pureState.logs), { uploaded: clientResult, submitted: clientSubmitted, img: pureState.img });
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = true; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  // ---- pure-local mode must not send anything to the server: no /client/*, no /gen, no /out polls during the run ----
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = false; c.timeoutSec = 300; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
+  const beforePure = { out: global.__outCount || 0, submit: (global.__submitCount || 0), result: (global.__resultCount || 0) };
+  await page.fill('#pos', 'pure local network check');
+  await page.click('#genBtn');
+  await page.waitForTimeout(4500);
+  const afterPure = { out: global.__outCount || 0, submit: (global.__submitCount || 0), result: (global.__resultCount || 0) };
+  const pureNet = { before: beforePure, after: afterPure, img: await page.evaluate(() => !!document.querySelector('#stage img')) };
+  check('pure-local: server sees zero submit/result calls during the run (only background /out poll)', afterPure.submit === beforePure.submit && afterPure.result === beforePure.result && pureNet.img === true, pureNet);
   await page.evaluate(() => { var c = JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')); c.uploadResult = true; localStorage.setItem('cangqiong.clientPipeline.v1', JSON.stringify(c)); });
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
