@@ -93,6 +93,15 @@ code, raw = call('/client/result', 'POST', {'job_id': 'photo', 'image': 'data:im
 jf = json.loads(raw); check('JPEG upload accepted', code == 200 and jf.get('file') == 'photo.png', raw[:100])
 code, raw = call('/client/result/photo.png')
 check('JPEG served with sniffed image/jpeg + nosniff', code == 200 and raw[:3] == b'\xff\xd8\xff', {'code': code, 'len': len(raw)})
+def call_h(path, method='GET', body=None, token='testtok'):
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=(json.dumps(body).encode() if body is not None else None), method=method, headers={'X-Bot-Token': token, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+code_h, hdr_h, raw_h = call_h('/client/result/photo.png')
+check('result download has nosniff + sandbox CSP headers', code_h == 200 and hdr_h.get('X-Content-Type-Options') == 'nosniff' and 'sandbox' in (hdr_h.get('Content-Security-Policy') or '') and hdr_h.get('Content-Type') == 'image/jpeg', {k: hdr_h.get(k) for k in ('Content-Type', 'X-Content-Type-Options', 'Content-Security-Policy')})
 code, raw = call('/client/result/photo.png', token='wrong')
 check('result download requires token', code == 401, str(code))
 # 11. retention: job registry keeps only the latest 200 entries; pagination works; results pruned to 100
