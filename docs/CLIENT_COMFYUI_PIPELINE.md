@@ -129,20 +129,20 @@ python main.py --enable-cors-header "*"
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
 | `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个）、工作流快照边界（>512 KB 返回 413、数值字段区间钳制、bool/NaN 丢弃）、成品图片校验（拒绝非图片字节与非法 base64、按魔数嗅探 Content-Type、下载需鉴权、`nosniff` + sandbox CSP） | 25 |
 | `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status`、`/client/gen` 与 `/gen` 共用生成限流桶（本机回环豁免）、队列上限（满 5 个返回 429 `queue_full`、完成后恢复） | 14 |
-| `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、缺少 prompt_id、/view 下载失败、无输出图片、状态清理 | 18 |
-| `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、缺少 prompt_id、/view 下载失败、无输出图片、状态清理 | 18 |
+| `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；`/prompt` 返回 error 时回执携带 ComfyUI 错误消息与详情、响应无 prompt_id、ComfyUI 执行失败、连接失败、空工作流、用户取消、/view 下载失败、无输出图片、状态清理 | 19 |
+| `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；`/prompt` 返回 error 时回执携带 ComfyUI 错误消息与详情、响应无 prompt_id、ComfyUI 执行失败、连接失败、空工作流、用户取消、/view 下载失败、无输出图片、状态清理 | 19 |
 | `tests/plugin/test_bridge_queue.py` | 插件 `_bridge_run_gen`：工作流命令直接分派（不走文本生成）、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 `gen_error` | 9 |
 | `tests/plugin/test_bridge_queue.py` | 插件 `_bridge_run_gen`：工作流命令直接分派（不走文本生成）、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 `gen_error` | 9 |
 | `tests/plugin/test_bridge_handle_gen.py` | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令正常入队并透传 workflow、空命令与空 dict 工作流拒绝 `empty_text`、纯文本命令 `wf=None`、重复 cmd_id 去重、入队前清空 `bridge:tf` 提示词缓存 | 8 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误 | 19 |
 
-合计 11 个测试项 / 171 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 11 个测试项 / 172 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 
 - 直连模式要求本地 ComfyUI 开启 CORS；否则请用「经服务端 ComfyUI 执行」模式，或给本地 ComfyUI 加反向代理。 浏览器端对本地 ComfyUI 的请求使用 `redirect: 'error'`、`credentials: 'omit'`，不会跟随重定向（避免配置被指向恶意地址时被 302 带到其他目标）。
 - 客户端工作流使用标准节点（CheckpointLoaderSimple / CLIPTextEncode / KSampler / VAEDecode / SaveImage / LoadImage / ImageScale / VAEEncode）；如果本地 ComfyUI 缺少对应节点或模型，由 ComfyUI 的校验错误返回给前端提示。
-- 插件 `_bridge_run_workflow` 已用 mock ComfyUI 做过单元级验证（成功、执行失败、连接失败、空工作流、用户取消、缺少 prompt_id、/view 下载失败、无输出图片八条路径，见 `tests/plugin/test_bridge_run_workflow.py`）；`_bridge_run_gen` 的队列/取消/工作流分派路径见 `tests/plugin/test_bridge_queue.py`，但尚未在真实 AstrBot 实例上端到端跑过；它读取配置项 `comfy_url`，缺省回落到 `webui_api` 或 `http://127.0.0.1:8188`。
+- 插件 `_bridge_run_workflow` 已用 mock ComfyUI 做过单元级验证（成功、执行失败、连接失败、空工作流、用户取消、`/prompt` 返回 error、响应缺少 prompt_id、/view 下载失败、无输出图片九条路径，见 `tests/plugin/test_bridge_run_workflow.py`）；`_bridge_run_gen` 的队列/取消/工作流分派路径见 `tests/plugin/test_bridge_queue.py`，但尚未在真实 AstrBot 实例上端到端跑过；它读取配置项 `comfy_url`，缺省回落到 `webui_api` 或 `http://127.0.0.1:8188`。
 - 服务端登记的工作流快照与成品图保存在 `state/client_jobs.jsonl` 与 `state/client_results/`：写入时自动只保留最近 200 条任务登记与最近 100 个成品图（按修改时间），超出部分会被清理；`/client/jobs?limit=&offset=` 可分页查询。
 - 客户端管线目前只接管文生图 / 图生图；视频、音乐仍走原服务端流程。

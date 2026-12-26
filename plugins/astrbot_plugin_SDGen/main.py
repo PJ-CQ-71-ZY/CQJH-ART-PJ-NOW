@@ -4875,7 +4875,14 @@ class SDGenerator(Star):
                 raise RuntimeError("工作流为空")
             body = _json.dumps({"prompt": wf, "client_id": _uuid.uuid4().hex}).encode()
             req = _u.Request(comfy + "/prompt", data=body, headers={"Content-Type": "application/json"})
-            pid = _json.loads(_u.urlopen(req, timeout=60).read()).get("prompt_id")
+            _raw_pid = _json.loads(_u.urlopen(req, timeout=60).read())
+            if isinstance(_raw_pid, dict) and _raw_pid.get("error"):
+                # ComfyUI 校验/执行前错误：把 error.message 与 details 拼进异常，便于回执里定位节点参数问题
+                _e = _raw_pid.get("error")
+                _em = (_e.get("message") if isinstance(_e, dict) else str(_e)) or "未知错误"
+                _ed = (_e.get("details") if isinstance(_e, dict) else "") or ""
+                raise RuntimeError("ComfyUI 拒绝工作流：" + str(_em)[:160] + ("：" + str(_ed)[:160] if _ed else ""))
+            pid = _raw_pid.get("prompt_id") if isinstance(_raw_pid, dict) else None
             if not pid:
                 raise RuntimeError("ComfyUI 未返回 prompt_id")
             emit_progress("已提交客户端工作流到 ComfyUI")

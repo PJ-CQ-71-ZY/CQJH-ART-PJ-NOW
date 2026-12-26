@@ -136,8 +136,29 @@ async def main_nopid():
 f_np = asyncio.run(main_nopid())
 srv4.shutdown()
 errs = [e for e in emitted if e.get('kind') == 'gen_error']
-check('missing prompt_id -> gen_error (no prompt_id)', len(errs) == 1 and 'prompt_id' in errs[0].get('text', '') and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
+check('prompt rejected with error -> gen_error carrying error message', len(errs) == 1 and 'ComfyUI 拒绝工作流' in errs[0].get('text', '') and 'invalid prompt' in errs[0].get('text', '') and not any(e.get('kind') == 'gen_done' for e in emitted), emitted)
 check('running_cmd cleared after missing prompt_id', f_np._running_cmd == '', repr(f_np._running_cmd))
+
+# ---- error path: /prompt returns 200 but no prompt_id (and no error) ----
+emitted.clear()
+class HNoPid2(H):
+    def do_POST(self):
+        ln = int(self.headers.get('Content-Length') or 0); self.rfile.read(ln) if ln else b''
+        if self.path == '/prompt': return self._json({'node_errors': {}})
+        return super().do_POST()
+srv4b = ThreadingHTTPServer(('127.0.0.1', 0), HNoPid2); port4b = srv4b.server_address[1]
+threading.Thread(target=srv4b.serve_forever, daemon=True).start()
+class FakeNoPid2(Fake):
+    def __init__(self):
+        super().__init__(); self.config = {'comfy_url': f'http://127.0.0.1:{port4b}'}
+FakeNoPid2._bridge_run_workflow = ns['_bridge_run_workflow']
+async def main_nopid2():
+    f = FakeNoPid2(); await f._bridge_run_workflow(wf, 'cid-nopid2', lambda s: None); return f
+f_np2 = asyncio.run(main_nopid2())
+srv4b.shutdown()
+errs = [e for e in emitted if e.get('kind') == 'gen_error']
+check('response without prompt_id -> gen_error (未返回 prompt_id)', len(errs) == 1 and '未返回 prompt_id' in errs[0].get('text', '') and f_np2._running_cmd == '', emitted)
+
 # ---- error path: /view download fails -> gen_error, no partial gen_done ----
 emitted.clear(); state['polls'] = 0
 class HViewFail(H):
