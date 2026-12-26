@@ -406,6 +406,17 @@ function finish(out, errors) {
     } finally { P.save({ workflowTemplate: savedRaw || '' }); }
   });
   check('template __IMAGE__ / __DENOISE__ filled for i2i (string + number)', tplI2i.template === true && tplI2i.load === 'cangqiong_ref_99.png' && tplI2i.denoise === 0.42, tplI2i);
+  // ---- theme switch (lihua) keeps client pipeline settings section and values intact ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { try { applyTheme('lihua'); } catch (e) {} });
+  await page.waitForTimeout(400);
+  const themeState = await page.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), section: !!document.getElementById('clientPipeSection'), exec: !!document.getElementById('pipeExec'), tpl: !!document.getElementById('pipeTemplate'), save: !!document.getElementById('pipeSave'), bg: getComputedStyle(document.body).backgroundColor }));
+  check('lihua theme: pipeline section and controls remain present', themeState.theme === 'lihua' && themeState.section && themeState.exec && themeState.tpl && themeState.save, themeState);
+  await page.evaluate(() => { try { applyTheme('default'); } catch (e) {} });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
