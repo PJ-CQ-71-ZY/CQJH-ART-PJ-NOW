@@ -46,6 +46,7 @@ function finish(out, errors) {
       if (p === '/client/submit') { global.__submitCount = (global.__submitCount || 0) + 1; clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
       if (p === '/client/result') { global.__resultCount = (global.__resultCount || 0) + 1; clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
       if (p === '/out') global.__outCount = (global.__outCount || 0) + 1;
+      if (p === '/out' && global.__fakeDone) { const fd = global.__fakeDone; global.__fakeDone = null; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ since: Date.now() / 1000, items: [{ kind: 'gen_done', cmd_id: fd.cmd, images: [fd.file], text: 'server exec done' }] }) }); }
       const m = { '/health': { ok: true }, '/auth/me': ME, '/manifest': MANIFEST, '/ui': { llm_translate: true, client_pipeline: true }, '/out': { since: 1, items: [] }, '/progress': { status: 'idle', pending: 0 }, '/policy': { ok: true, min_version: '' }, '/prefs': { ok: true, prefs: {} }, '/pay/config': { ok: true, enabled: false }, '/users': { ok: true, users: [] }, '/audit': { ok: true, items: [], total: 0 }, '/chat/list': { ok: true, contacts: [] }, '/chat/status': { ok: true, status: {} }, '/friends/requests': { ok: true, items: [] }, '/friends/circle': { ok: true, items: [] }, '/reports': { ok: true, items: [] } }[p] || { ok: true };
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m) });
     }
@@ -364,6 +365,29 @@ function finish(out, errors) {
   const genRecState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), disabled: document.getElementById('genBtn').disabled }));
   check('server exec mode: retry after queue_full succeeds and logs cmd id', /已入队 cl-recovered-1/.test(genRecState.logs) && genRecState.disabled === false, genRecState.logs.slice(-90));
   await page.unroute('**/client/gen', genErrHandler);
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'local');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(400);
+  // ---- server execution place: /client/gen queue -> simulate plugin writing gen_done to bot_out -> page /out poll shows the image (browser mock /out returns gen_done) ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  await page.selectOption('#pipeExec', 'server');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
+  await page.waitForTimeout(500);
+  global.__fakeDone = { cmd: 'cl-done-1', file: 'server_out_0001.png' };
+  await page.fill('#pos', 'server exec done test');
+  await page.click('#genBtn');
+  await page.waitForTimeout(4200);
+  const doneState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), meta: document.getElementById('meta').textContent, stageImgs: document.querySelectorAll('#stage img').length, disabled: document.getElementById('genBtn').disabled }));
+  check('server exec mode: gen_done from /out poll renders the image in stage', /已入队 cl-test123/.test(doneState.logs) && doneState.stageImgs >= 1 && /server_out_0001.png/.test(doneState.meta), { meta: doneState.meta, stageImgs: doneState.stageImgs });
+  check('server exec mode: completion logged via /out gen_done', /生成完成/.test(doneState.logs), doneState.logs.slice(-120));
+  global.__fakeDone = null;
   await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
   await page.waitForTimeout(500);
   await page.selectOption('#pipeExec', 'local');

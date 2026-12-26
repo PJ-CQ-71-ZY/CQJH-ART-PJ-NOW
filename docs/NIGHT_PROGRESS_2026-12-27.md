@@ -47,7 +47,7 @@
 | `tools/release/build_web.py --check` | 1 | 构建产物与源码同步 |
 | `tests/web/test_ui_regression.js` | 18 | 标签/管理菜单/无内联事件/主题/移动端 |
 | `tests/web/test_behavior.js` | 11 | 后端探测、无第三方 IP、toast、键盘、reduced-motion、零 `!important`、令牌片段 |
-| `tests/web/test_client_pipeline.js` | 66 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图、执行位置切换（clientExec 选择、服务端执行模式 POST /client/gen 入队且不直连本地 ComfyUI、服务端模式下带参考图生成提示且零网络请求）、服务端执行模式下应急停堆走服务端 /stop 而不中断本地 ComfyUI、顶栏徽标随执行位置切换文案、本地 ComfyUI 执行失败与 /view 取图失败路径、设置页保存 cfg=0 保留、整页重载后设置与徽标恢复、服务端执行模式队列满错误提示与重试恢复 | 66 |
+| `tests/web/test_client_pipeline.js` | 68 | 设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt`、节点、界面宽高、画廊、未调 `/gen`、快照/成品登记、预览、日志、应急停堆、模板（占位符/回退/设置页校验）、排队进度、服务端能力提示、配置清洗、重定向加固、纯本地模式网络隔离、校验/连接错误、超时、徽标、图生图标签未选参考图时提示且不退化文生图、执行位置切换（clientExec 选择、服务端执行模式 POST /client/gen 入队且不直连本地 ComfyUI、服务端模式下带参考图生成提示且零网络请求）、服务端执行模式下应急停堆走服务端 /stop 而不中断本地 ComfyUI、顶栏徽标随执行位置切换文案、本地 ComfyUI 执行失败与 /view 取图失败路径、设置页保存 cfg=0 保留、整页重载后设置与徽标恢复、服务端执行模式队列满错误提示与重试恢复、服务端执行模式 /out 轮询 gen_done 展示成品 | 68 |
 | `tests/web/test_client_pipeline_i2i.js` | 7 | 参考图上传（multipart）、图生图工作流、快照、预览、上传失败路径（不发 `/prompt`、不登记快照、按钮恢复） |
 | `tests/bridge/test_client_registry.py` | 25 | `/client/status|submit|result|jobs`、鉴权、`/cangqiong`、`/plan3d`、保留上限与分页、成品图片校验与响应头、`/client/submit` 快照大小与数值钳制 |
 | `tests/bridge/test_client_gen.py` | 14 | `/ui` 能力、`/client/gen` 入队/校验/鉴权、限流桶、队列上限与恢复 |
@@ -55,7 +55,7 @@
 | `tests/plugin/test_bridge_queue.py` | 9 | 插件 `_bridge_run_gen`：工作流命令直接分派、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 |
 | `tests/plugin/test_bridge_handle_gen.py` | 8 | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令入队并透传、空命令拒绝、纯文本路径、重复 cmd_id 去重、提示词缓存清理 |
 | `tests/e2e/test_served_page.py` | 25 | 真实桥接托管页面 + 浏览器经页面 api() 调通客户端接口；点击「开始」关闭开场遮罩；设置页分区/模板输入/真实 `/ui` 能力提示/保存模式更新徽标与 localStorage/非法模板拒绝/切回服务端隐藏徽标；成品图经页面 `api()` 上传→取回字节一致且带 nosniff+sandbox CSP；非图片载荷被真实桥接拒绝；服务端侧独立校验快照落盘 / PNG 魔数落盘 / 被拒文件未落盘；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒），服务端侧确认 `bot_cmd.jsonl` 仅含 1 条 `source: client_comfyui` 命令 | 25 |
-| **合计** | **207** | **11 项全过（2026-12-27 05:30 最后一次全量）** |
+| **合计** | **209** | **11 项全过（2026-12-27 05:38 最后一次全量）** |
 
 ## 三、怎么复核
 
@@ -87,7 +87,7 @@ python tests/run_all.py
 
 - [x] `feature/client-comfyui-pipeline` 工作区干净、全部改动已提交（`git log --oneline | wc -l` 可查提交总数，最新提交以 `git log -1` 为准；含变基后的 `4044296` 基础修复）
 - [x] `main` 分支 `python tools/release/build_web.py --check` 同步、Python 语法通过
-- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 207 条断言 / 0 失败 / 0 跳过**（2026-12-27 05:30 全量）
+- [x] 功能分支 `python tests/run_all.py`：**11 项全过 / 209 条断言 / 0 失败 / 0 跳过**（2026-12-27 05:38 全量）
 - [x] 打包导出（132 文件）解压到工作区外全新目录后可独立运行测试（完整含浏览器 11 项全过，见 3.1；当时为 196 条，之后新增 6 条本地错误路径与 cfg=0 测试）
 - [x] 文档同步：`docs/CLIENT_COMFYUI_PIPELINE.md`、`docs/NIGHT_PROGRESS_2026-12-27.md`、`tests/README.md`、`README_SOURCE.md`、`source_manifest.txt`
 - [x] 仓库卫生：`.gitignore` 已添加，误跟踪的 `__pycache__/*.pyc` 已从索引移除；测试目录无硬编码用户名/机器路径
