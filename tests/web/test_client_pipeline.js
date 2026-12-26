@@ -1,0 +1,92 @@
+const { chromium, findBrowserExecutable } = require('./harness.js');
+const fs = require('fs');
+const ROOT = process.env.CQ_ROOT;
+const OUT = process.env.CQ_SHOTS;
+const EXE = findBrowserExecutable();
+const PAGE = 'file:///' + process.env.CQ_PREVIEW;
+const MANIFEST = { plugins: [{ name: 'anima', label: 'ANIMA', cases: [{ display: 3, name: 'ANIMA 基础', intro: 'x', models: ['a.safetensors'] }] }] };
+const ME = { ok: true, user: { name: '舟叶', perm: '终梦', uid: 1001, avatar: '' } };
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+function finish(out, errors) {
+  let failed = 0;
+  for (const line of out) { console.log(line); if (line.startsWith('FAIL')) failed++; }
+  if (errors.length) { console.log('ERRORS: ' + JSON.stringify(errors)); failed += errors.length; }
+  console.log('SUMMARY pass=' + out.filter(l => l.startsWith('PASS')).length + ' fail=' + out.filter(l => l.startsWith('FAIL')).length + ' errors=' + errors.length);
+  process.exitCode = failed ? 1 : 0;
+}
+(async () => {
+  const browser = await chromium.launch({ executablePath: EXE, headless: true, args: ['--no-sandbox', '--disable-gpu'] });
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text())) errors.push('CONSOLE: ' + m.text().slice(0, 200)); });
+  const calls = [];
+  let comfyPromptPosted = null, clientSubmitted = null, clientResult = null, serverGenCalled = false;
+  await page.route('**/*', async route => {
+    const req = route.request(); const u = req.url();
+    if (u.startsWith('file://')) return route.continue();
+    if (u.startsWith('http://127.0.0.1:8188')) {
+      const p = new URL(u).pathname;
+      calls.push('COMFY ' + req.method() + ' ' + p);
+      if (p === '/system_stats') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ system: { comfyui_version: '0.3.test', os: 'nt' } }) });
+      if (p === '/object_info/CheckpointLoaderSimple') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [['dream.safetensors', 'other.safetensors']] } } } }) });
+      if (p === '/prompt') { comfyPromptPosted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p1' }) }); }
+      if (p === '/history/p1') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'cangqiong_client_00001_.png', subfolder: '', type: 'output' }] } } } }) });
+      if (p === '/view') return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') });
+      return route.fulfill({ status: 404, body: 'no' });
+    }
+    if (u.startsWith('http://127.0.0.1:1211') || u.startsWith('https://longjiang.cqjh-art-lj.top')) {
+      const p = new URL(u).pathname;
+      if (p === '/gen') { serverGenCalled = true; return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"cmd_id":"x"}' }); }
+      if (p === '/client/submit') { clientSubmitted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"cl-test","status":"client_done"}' }); }
+      if (p === '/client/result') { clientResult = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"file":"p1.png"}' }); }
+      const m = { '/health': { ok: true }, '/auth/me': ME, '/manifest': MANIFEST, '/ui': { llm_translate: true }, '/out': { since: 1, items: [] }, '/progress': { status: 'idle', pending: 0 }, '/policy': { ok: true, min_version: '' }, '/prefs': { ok: true, prefs: {} }, '/pay/config': { ok: true, enabled: false }, '/users': { ok: true, users: [] }, '/audit': { ok: true, items: [], total: 0 }, '/chat/list': { ok: true, contacts: [] }, '/chat/status': { ok: true, status: {} }, '/friends/requests': { ok: true, items: [] }, '/friends/circle': { ok: true, items: [] }, '/reports': { ok: true, items: [] } }[p] || { ok: true };
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m) });
+    }
+    return route.abort();
+  });
+  await ctx.addInitScript(() => { try { localStorage.setItem('authToken', 'test-token'); } catch (e) {} });
+  await page.goto(PAGE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.click('#startBtn'); await page.waitForTimeout(2400);
+  const out = [];
+  const check = (name, cond, extra) => out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra).slice(0, 260) : ''));
+  // open settings
+  await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(500);
+  const hasSection = await page.evaluate(() => !!document.getElementById('clientPipeSection'));
+  check('pipeline settings section present', hasSection);
+  await page.selectOption('#pipeMode', 'client');
+  await page.fill('#pipeComfyUrl', 'http://127.0.0.1:8188');
+  await page.fill('#pipeModel', 'dream.safetensors');
+  await page.fill('#pipeSampler', 'euler');
+  await page.fill('#pipeSteps', '20'); await page.fill('#pipeCfg', '7');
+  await page.click('#pipeSave'); await page.waitForTimeout(300);
+  const ls = await page.evaluate(() => JSON.parse(localStorage.getItem('cangqiong.clientPipeline.v1')));
+  check('config saved to localStorage only', ls && ls.mode === 'client' && ls.model === 'dream.safetensors' && ls.comfyUrl === 'http://127.0.0.1:8188', ls);
+  await page.click('#pipeTest'); await page.waitForTimeout(600);
+  const statusTxt = await page.textContent('#pipeStatus');
+  check('ComfyUI connection test', /已连接/.test(statusTxt), statusTxt);
+  await page.click('#pipeListModels'); await page.waitForTimeout(500);
+  check('model list read from local ComfyUI', (await page.inputValue('#pipeModel')) === 'dream.safetensors', await page.textContent('#pipeStatus'));
+  await page.screenshot({ path: OUT + '/new_pipeline_settings.png' });
+  // go back to t2i and generate
+  await page.click('.tabs .tab[data-tab="t2i"]'); await page.waitForTimeout(600);
+  await page.fill('#pos', 'a cute cat, 测试提示词');
+  await page.fill('#neg', 'lowres');
+  await page.click('#genBtn');
+  await page.waitForTimeout(4500);
+  check('workflow posted to local ComfyUI /prompt', !!comfyPromptPosted && !!comfyPromptPosted.prompt, comfyPromptPosted && Object.keys(comfyPromptPosted.prompt));
+  const wf = comfyPromptPosted && comfyPromptPosted.prompt;
+  check('workflow has CheckpointLoaderSimple + KSampler + SaveImage', wf && wf['4'].class_type === 'CheckpointLoaderSimple' && wf['3'].class_type === 'KSampler' && wf['9'].class_type === 'SaveImage', wf && { ckpt: wf['4'].inputs.ckpt_name, pos: wf['6'].inputs.text, neg: wf['7'].inputs.text, seed: wf['3'].inputs.seed });
+  check('server /gen not called in client mode', serverGenCalled === false);
+  check('workflow snapshot submitted to server', !!clientSubmitted && clientSubmitted.workflow && clientSubmitted.workflow['3'].class_type === 'KSampler' && clientSubmitted.model === 'dream.safetensors' && clientSubmitted.source === undefined, clientSubmitted && { model: clientSubmitted.model, prompt: clientSubmitted.prompt, comfy_url: clientSubmitted.comfy_url });
+  check('result image uploaded to server registry', !!clientResult && /^data:image\/png;base64,/.test(clientResult.image) && clientResult.job_id === 'p1', clientResult && { job: clientResult.job_id, len: clientResult.image.length });
+  const stage = await page.evaluate(() => ({ img: !!document.querySelector('#stage img'), meta: document.getElementById('meta').textContent }));
+  check('result image shown in preview stage', stage.img, stage);
+  // 日志面板由 buildRail('log') 在进入日志步骤时渲染；这里检查内存中的日志记录（logLine 写入 S.logs）
+  const logs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : '').slice(0, 600));
+  check('client pipeline log lines present', /客户端管线|本地 ComfyUI/.test(logs), logs);
+  await browser.close();
+  finish(out, errors);
+})().catch(e => { console.error('FATAL', e); process.exit(1); });

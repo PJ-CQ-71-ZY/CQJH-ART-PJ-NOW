@@ -862,6 +862,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+                # 说明：页面本身不做按用户的流量记账（_net_add 会解析令牌并写状态文件，页面 GET 不需要）
                 return
             except Exception as e:
                 return self._send(500, {"error": str(e)})
@@ -1329,10 +1330,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
                 self.wfile.write(_cdata)
-                try:
-                    _net_add(self, out=len(_cdata))
-                except Exception:
-                    pass
                 return
             except Exception as e:
                 return self._send(500, {"error": str(e)[:120]})
@@ -1418,6 +1415,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/client/status":
             # 客户端本地 ComfyUI 管线：服务端只负责登记回传结果，不执行工作流
             jobs = read_client_jobs(50)
+            _server_public_ip_async()
             return self._send(200, {"ok": True, "server_side_inference": False, "client_jobs": len(jobs),
                                      "latest": jobs[-5:]})
         if u.path == "/client/jobs":

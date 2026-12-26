@@ -57,8 +57,10 @@
       '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'cangqiong_client', images: ['8', 0] } }
     };
     if (opts.i2iImage) {
-      wf['10'] = { class_type: 'LoadImage', inputs: { image: opts.i2iFileName || 'input.png' } };
-      wf['11'] = { class_type: 'VAEEncode', inputs: { pixels: ['10', 0], vae: ['4', 2] } };
+      // 参考图：LoadImage → ImageScale(对齐目标宽高) → VAEEncode → KSampler.latent_image
+      wf['10'] = { class_type: 'LoadImage', inputs: { image: opts.i2iFileName || 'cangqiong_input.png' } };
+      wf['12'] = { class_type: 'ImageScale', inputs: { image: ['10', 0], upscale_method: 'lanczos', width: w, height: h, crop: 'disabled' } };
+      wf['11'] = { class_type: 'VAEEncode', inputs: { pixels: ['12', 0], vae: ['4', 2] } };
       wf['3'].inputs.latent_image = ['11', 0];
       wf['3'].inputs.denoise = opts.denoise !== undefined ? Number(opts.denoise) : 0.55;
     }
@@ -122,18 +124,42 @@
     });
   }
 
+  // ---- 参考图上传：data URL → 本地 ComfyUI /upload/image → 返回 LoadImage 可用的文件名 ----
+  async function uploadReference(dataUrl) {
+    var m = /^data:([^;]+);base64,(.*)$/.exec(String(dataUrl || ''));
+    if (!m) throw new Error('参考图数据无效');
+    var bin = atob(m[2]); var len = bin.length; var arr = new Uint8Array(len);
+    for (var i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    var mime = m[1] || 'image/png';
+    var ext = mime === 'image/png' ? '.png' : (mime === 'image/webp' ? '.webp' : '.jpg');
+    var name = 'cangqiong_ref_' + Date.now() + ext;
+    var fd = new FormData();
+    fd.append('image', new Blob([arr], { type: mime }), name);
+    fd.append('overwrite', 'true');
+    var r = await comfyFetch('/upload/image', { method: 'POST', body: fd }, 30000);
+    var j = await r.json();
+    if (!j || !j.name) throw new Error('ComfyUI 未返回参考图文件名');
+    return j.name;
+  }
+
   // ---- 主流程：本地 ComfyUI 生成 →（可选）成品回传服务端登记 ----
   async function generate(opts) {
     opts = opts || {};
     var btn = document.getElementById('genBtn');
     var pos = (document.getElementById('pos') && document.getElementById('pos').value || '').trim();
-    if (!pos) { logSafe('请先写正向提示词', 'warn'); return; }
+    if (!pos && !opts.i2iImage) { logSafe('请先写正向提示词', 'warn'); return; }
     var neg = (document.getElementById('neg') && document.getElementById('neg').value || '').trim();
     var cfg = load();
     if (!cfg.model) { toastSafe('请先在「设置 → 生图管线」填写本地 ComfyUI 的 Checkpoint 模型名', 'err'); try { switchTab('settings'); } catch (e) {} return; }
     if (btn) btn.disabled = true;
     try {
-      var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: cfg.width, height: cfg.height, seed: (document.getElementById('seed') || {}).value, denoise: opts.denoise });
+      var denoiseVal = (opts.denoise !== undefined) ? Number(opts.denoise) : ((document.getElementById('denoise') && parseFloat(document.getElementById('denoise').value)) || 0.55);
+      var refName = null;
+      if (opts.i2iImage) {
+        logSafe('客户端管线：上传参考图到本地 ComfyUI…', 'ok');
+        refName = await uploadReference(opts.i2iImage);
+      }
+      var built = buildWorkflow(pos, neg, { model: cfg.model, steps: cfg.steps, cfg: cfg.cfg, width: cfg.width, height: cfg.height, seed: (document.getElementById('seed') || {}).value, denoise: denoiseVal, i2iImage: !!opts.i2iImage, i2iFileName: refName || undefined });
       logSafe('客户端管线：提交到本地 ComfyUI ' + base(), 'ok');
       try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 本地 ComfyUI 生成中…', false); } catch (e) {}
       var r = await comfyFetch('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: built.workflow, client_id: 'cangqiong-web-' + Math.random().toString(36).slice(2, 8) }) }, 15000);
@@ -218,5 +244,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureSettingsUI); else ensureSettingsUI();
 
-  window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, buildWorkflow: buildWorkflow, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
+  window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, buildWorkflow: buildWorkflow, uploadReference: uploadReference, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
 })();

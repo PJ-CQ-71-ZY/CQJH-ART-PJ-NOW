@@ -1,0 +1,87 @@
+import io, sys, os, tempfile, threading, json, base64, importlib, time, urllib.request, urllib.error, socket
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+sys.dont_write_bytecode = True
+repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, repo + '/libs'); sys.path.insert(0, repo + '/services/tf_bridge')
+tmp = tempfile.mkdtemp(prefix='cqtest_')
+import builtins
+_open = builtins.open
+# bridge module-level constants are fixed to D:\LongJiang; monkeypatch STATE paths after import by redirecting opens/makedirs under D:\LongJiang to tmp
+def redir(p):
+    try: s = os.fspath(p)
+    except TypeError: return p
+    if isinstance(s, str) and s.replace('/', '\\').lower().startswith('d:\\longjiang'):
+        return os.path.join(tmp, s.replace('/', '\\')[len('D:\\LongJiang'):].lstrip('\\'))
+    return p
+import auth as _auth
+# redirect inside auth module constants
+for name in ('STATE',):
+    setattr(_auth, name, os.path.join(tmp, 'state', 'auth'))
+for fn, n in ((builtins.open, 1), (os.makedirs, 1)):
+    def make(fn, n):
+        def w(*a, **k):
+            a = tuple(redir(x) if i < n else x for i, x in enumerate(a))
+            return fn(*a, **k)
+        return w
+    if fn is builtins.open: builtins.open = make(fn, 1)
+    else: os.makedirs = make(fn, 1)
+import bridge
+bridge.STATE = os.path.join(tmp, 'state')
+bridge.CLIENT_JOBS = os.path.join(tmp, 'state', 'client_jobs.jsonl')
+bridge.CLIENT_RESULTS_DIR = os.path.join(tmp, 'state', 'client_results')
+bridge.TOKEN_FILE = os.path.join(tmp, 'no_token')
+bridge.BRIDGE_TOKEN = 'testtok'
+from http.server import ThreadingHTTPServer
+srv = ThreadingHTTPServer(('127.0.0.1', 0), bridge.Handler)
+port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+def call(path, method='GET', body=None, token='testtok'):
+    url = f'http://127.0.0.1:{port}{path}'
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={'X-Bot-Token': token, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+ok = True
+def check(name, cond, extra=''):
+    global ok
+    ok = ok and bool(cond)
+    print(('PASS ' if cond else 'FAIL ') + name, extra)
+# 1. status
+code, raw = call('/client/status')
+j = json.loads(raw); check('GET /client/status', code == 200 and j.get('server_side_inference') is False and j.get('client_jobs') == 0, raw[:120])
+# 2. submit without workflow -> 400
+code, raw = call('/client/submit', 'POST', {'prompt': 'x'})
+check('submit rejects empty workflow', code == 400 and b'bad_workflow' in raw, raw[:100])
+# 3. submit valid workflow
+wf = {'3': {'class_type': 'KSampler', 'inputs': {'seed': 1}}, '4': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': 'dream.safetensors'}}}
+code, raw = call('/client/submit', 'POST', {'kind': 'image', 'prompt': 'a cat', 'negative': 'lowres', 'workflow': wf, 'width': 768, 'height': 1024, 'steps': 20, 'cfg': 7, 'seed': 1, 'model': 'dream.safetensors', 'comfy_url': 'http://127.0.0.1:8188', 'client': 'cangqiong-web'})
+j = json.loads(raw); jid = j.get('id'); check('submit stores workflow snapshot', code == 200 and j.get('ok') and jid and jid.startswith('cl-') and j.get('status') == 'client_done', raw[:160])
+# 4. unauthorized without token
+code, raw = call('/client/status', token='wrong')
+check('token enforced', code == 401, str(code))
+# 5. result upload + download
+png = base64.b64encode(b'\x89PNG\r\n\x1a\nfakepngdata').decode()
+code, raw = call('/client/result', 'POST', {'job_id': 'p1', 'image': 'data:image/png;base64,' + png})
+j = json.loads(raw); check('upload client result', code == 200 and j.get('ok') and j.get('file') == 'p1.png', raw[:120])
+code, raw = call('/client/result/p1.png')
+check('download client result', code == 200 and raw.startswith(b'\x89PNG'), str(code) + ' ' + repr(raw[:16]))
+# 6. jobs list
+code, raw = call('/client/jobs'); j = json.loads(raw)
+check('jobs list contains snapshot', code == 200 and len(j.get('jobs', [])) == 1 and j['jobs'][0]['workflow']['3']['class_type'] == 'KSampler' and j['jobs'][0]['source'] == 'client_comfyui', raw[:200])
+# 7. result with too-large / empty
+code, raw = call('/client/result', 'POST', {'job_id': 'x', 'image': ''})
+check('empty image rejected', code == 400, raw[:80])
+# 8. traversal attempt on result route
+code, raw = call('/client/result/..%2F..%2Fetc%2Fpasswd')
+check('result route blocks traversal', code == 404, str(code))
+# 9. /cangqiong serves unified product (apps/cangqiong/web/cangqiong.html) with token injected
+code, raw = call('/cangqiong')
+check('GET /cangqiong serves unified build', code == 200 and b'__TOKEN__' not in raw and b'testtok' in raw and b'CQClientPipeline' in raw and b'navMore' in raw, str(code) + ' len=' + str(len(raw)))
+# 10. /plan3d still works
+code, raw = call('/plan3d')
+check('GET /plan3d still serves', code == 200 and b'__TOKEN__' not in raw, str(code))
+srv.shutdown()
+print('ALL OK' if ok else 'SOME FAILED')

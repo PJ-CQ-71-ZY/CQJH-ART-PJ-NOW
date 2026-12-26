@@ -1,0 +1,58 @@
+import io, sys, os, tempfile, threading, json, base64, importlib, time, urllib.request, urllib.error, socket, ast
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+sys.dont_write_bytecode = True
+repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# syntax check all py files
+bad = []
+for dp, ds, fs in os.walk(repo):
+    ds[:] = [d for d in ds if d not in ('.git', '__pycache__')]
+    for f in fs:
+        if f.endswith('.py'):
+            p = os.path.join(dp, f)
+            try: ast.parse(io.open(p, encoding='utf-8').read())
+            except SyntaxError as e: bad.append((os.path.relpath(p, repo), str(e)[:100]))
+print('python syntax errors:', bad if bad else 'none')
+sys.path.insert(0, repo + '/libs'); sys.path.insert(0, repo + '/services/tf_bridge')
+tmp = tempfile.mkdtemp(prefix='cqtest_')
+def redir(p):
+    try: s = os.fspath(p)
+    except TypeError: return p
+    if isinstance(s, str) and s.replace('/', '\\').lower().startswith('d:\\longjiang'):
+        return os.path.join(tmp, s.replace('/', '\\')[len('D:\\LongJiang'):].lstrip('\\'))
+    return p
+import builtins, auth as _auth
+_auth.STATE = os.path.join(tmp, 'state', 'auth')
+_o, _m = builtins.open, os.makedirs
+builtins.open = lambda *a, **k: _o(*((redir(a[0]),) + a[1:]), **k)
+os.makedirs = lambda *a, **k: _m(*((redir(a[0]),) + a[1:]), **k)
+import bridge
+bridge.STATE = os.path.join(tmp, 'state'); bridge.CLIENT_JOBS = os.path.join(tmp, 'state', 'client_jobs.jsonl'); bridge.CLIENT_RESULTS_DIR = os.path.join(tmp, 'state', 'client_results')
+bridge.CMDFILE = os.path.join(tmp, 'state', 'bot_cmd.jsonl'); bridge.OUTFILE = os.path.join(tmp, 'state', 'bot_out.jsonl'); bridge.UIFILE = os.path.join(tmp, 'state', 'bot_ui.json')
+bridge.TOKEN_FILE = os.path.join(tmp, 'none'); bridge.BRIDGE_TOKEN = 'testtok'
+from http.server import ThreadingHTTPServer
+srv = ThreadingHTTPServer(('127.0.0.1', 0), bridge.Handler); port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+def call(path, method='GET', body=None, token='testtok'):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=data, method=method, headers={'X-Bot-Token': token, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
+ok = True
+def check(name, cond, extra=''):
+    global ok; ok = ok and bool(cond); print(('PASS ' if cond else 'FAIL ') + name, str(extra)[:110])
+code, raw = call('/ui'); j = json.loads(raw); check('/ui advertises client_pipeline', code == 200 and j.get('client_pipeline') is True, raw[:120])
+wf = {'3': {'class_type': 'KSampler', 'inputs': {'seed': 1}}, '4': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': 'dream.safetensors'}}}
+code, raw = call('/client/gen', 'POST', {'workflow': wf, 'prompt': 'a cat', 'negative': 'lowres', 'text': '正向提示词：a cat', 'client_id': 'cangqiong-web'}); j = json.loads(raw); cid = j.get('cmd_id')
+check('/client/gen queues workflow command', code == 200 and j.get('ok') and cid, raw[:140])
+try:
+    lines = [json.loads(l) for l in _o(os.path.join(tmp, 'state', 'bot_cmd.jsonl'), encoding='utf-8') if l.strip()]
+except Exception as e:
+    lines = []
+cmd = lines[-1] if lines else {}
+check('queued command carries workflow + source', cmd.get('kind') == 'gen' and cmd.get('source') == 'client_comfyui' and cmd.get('workflow', {}).get('3', {}).get('class_type') == 'KSampler' and cmd.get('id') == cid, {k: cmd.get(k) for k in ('kind', 'source', 'cmd_id')})
+code, raw = call('/client/gen', 'POST', {'prompt': 'no wf'}); check('/client/gen rejects missing workflow', code == 400, raw[:100])
+code, raw = call('/client/gen', 'POST', {'workflow': wf}, token='bad'); check('/client/gen enforces token', code == 401, str(code))
+code, raw = call('/client/status'); j = json.loads(raw); check('/client/status still reports no server inference', code == 200 and j.get('server_side_inference') is False, raw[:120])
+srv.shutdown()
+print('ALL OK' if ok else 'SOME FAILED')
