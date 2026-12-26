@@ -90,7 +90,7 @@ python tests/run_all.py --only web         # 只跑浏览器测试
 
 ## 四、已知限制（未在真实环境端到端验证）
 
-- 未在真实 AstrBot + 真实 ComfyUI 上跑过完整链路：桥接/插件/前端均以 mock ComfyUI 或桩网络验证；真实 ComfyUI 需要 `--enable-cors-header "*"` 或走反向代理。
+- 未在真实 AstrBot + 真实 ComfyUI 上跑过完整链路：桥接/插件/前端均以 mock ComfyUI 或桩网络验证；真实 ComfyUI 需要 `--enable-cors-header "*"` 或走反向代理。 本机核查（2026-12-27 06:59）：没有 `C:\ComfyUI` 安装目录，`127.0.0.1:8188` 无服务在听（仅有 `G:\sd-cpp` 模型目录，非 ComfyUI），因此真实 ComfyUI 端到端无法在本机执行；待真实环境就绪后按 `docs/CLIENT_COMFYUI_PIPELINE.md` 第 2、4 节验证即可。
 - 客户端管线只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
 - 服务端登记保留上限是固定常量（200 条 / 100 个），暂未做成配置项。
 - `services/tf_bridge/web/cangqiong.html` 旧副本仍在盘上（桥接已不再读取，保留无害）。
