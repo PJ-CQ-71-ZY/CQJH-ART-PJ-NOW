@@ -135,9 +135,9 @@ python main.py --enable-cors-header "*"
 | `tests/plugin/test_bridge_queue.py` | 插件 `_bridge_run_gen`：工作流命令直接分派（不走文本生成）、队列排队顺序、等待中取消、队首取消、纯文本路径 `gen_done` 与状态清理、生成异常 `gen_error` | 9 |
 | `tests/plugin/test_bridge_handle_gen.py` | 插件 `_bridge_handle` gen 入口：仅工作流无文本命令正常入队并透传 workflow、空命令与空 dict 工作流拒绝 `empty_text`、纯文本命令 `wf=None`、重复 cmd_id 去重、入队前清空 `bridge:tf` 提示词缓存 | 8 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
-| `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘） | 22 |
+| `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒）；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘、`bot_cmd.jsonl` 仅含浏览器入队的 1 条 `source: client_comfyui` 工作流命令） | 25 |
 
-合计 11 个测试项 / 193 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 11 个测试项 / 196 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

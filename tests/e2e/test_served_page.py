@@ -105,6 +105,15 @@ def main():
         print(("PASS " if res_ok else "FAIL ") + "server-side: e2e-roundtrip.png exists on disk with PNG magic bytes")
         print(("PASS " if not os.path.exists(bad_file) else "FAIL ") + "server-side: rejected non-image upload left no file on disk")
         side_ok = side_ok and res_ok and not os.path.exists(bad_file)
+        # 浏览器通过 /client/gen 入队的工作流命令确实写入 bot_cmd.jsonl（服务端执行模式端到端）
+        try:
+            cmd_lines = [json.loads(l) for l in io.open(bridge.CMDFILE, encoding="utf-8") if l.strip()]
+        except Exception:
+            cmd_lines = []
+        gen_cmds = [c for c in cmd_lines if c.get("kind") == "gen" and c.get("source") == "client_comfyui" and (c.get("workflow") or {}).get("4", {}).get("inputs", {}).get("ckpt_name") == "e2e-model.safetensors"]
+        cmd_ok = len(gen_cmds) == 1 and gen_cmds[0].get("text") == "e2e server exec"
+        print(("PASS " if cmd_ok else "FAIL ") + "server-side: bot_cmd.jsonl holds exactly the browser-queued /client/gen workflow command :: " + str({"gen_commands": len(gen_cmds), "text": gen_cmds[0].get("text") if gen_cmds else None, "source": gen_cmds[0].get("source") if gen_cmds else None}))
+        side_ok = side_ok and cmd_ok
     except Exception as e:
         print("FAIL server-side: " + str(e)[:160])
         side_ok = False

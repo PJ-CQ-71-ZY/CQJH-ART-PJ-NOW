@@ -148,6 +148,16 @@ function findBrowser() {
     check('served result image fetched back byte-identical with hardened headers', fetched.status === 200 && fetched.b64 === PNG_1PX && fetched.ct === 'image/png' && fetched.nosniff === 'nosniff' && /sandbox/.test(fetched.csp || ''), { status: fetched.status, ct: fetched.ct, nosniff: fetched.nosniff, csp: fetched.csp, bytes: fetched.b64 && fetched.b64.length });
     const badUp = await page.evaluate(async () => { try { return await api('/client/result', { job_id: 'e2e-bad', image: 'data:image/png;base64,' + btoa('<script>alert(1)</script>') }); } catch (e) { return { error: String(e && e.message || e) }; } });
     check('non-image payload rejected by real bridge through page api()', badUp && /not_an_image/.test(String(badUp.error || badUp.message || '')), badUp);
+    // ---- 服务端执行模式（/client/gen）经真实桥接入队：用页面 api() 提交本机构造的工作流，桥接写入 bot_cmd.jsonl ----
+    const genQueued = await page.evaluate(async () => {
+      try {
+        const wf = { '3': { class_type: 'KSampler', inputs: { seed: 7, steps: 20, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } }, '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'e2e-model.safetensors' } }, '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'e2e', images: ['3', 0] } } };
+        return await api('/client/gen', { workflow: wf, text: 'e2e server exec', prompt: 'e2e server exec', negative: '', client_id: 'cangqiong-web', width: 768, height: 1024, steps: 20, cfg: 7, seed: 7, model: 'e2e-model.safetensors' });
+      } catch (e) { return { error: String(e && e.message || e) }; }
+    });
+    check('page api() queues workflow via real bridge /client/gen', genQueued && genQueued.ok === true && typeof genQueued.cmd_id === 'string' && genQueued.cmd_id.length > 0, genQueued);
+    const genCmdEmpty = await page.evaluate(async () => { try { return await api('/client/gen', { text: 'no workflow' }); } catch (e) { return { error: String(e && e.message || e) }; } });
+    check('real bridge /client/gen rejects command without workflow', genCmdEmpty && /缺少有效的 ComfyUI 工作流/.test(String(genCmdEmpty.error || genCmdEmpty.message || '')), genCmdEmpty);
     check('no page errors during served e2e', errors.length === 0, errors);
   } catch (e) {
     check('e2e setup', false, String(e && e.message || e));
