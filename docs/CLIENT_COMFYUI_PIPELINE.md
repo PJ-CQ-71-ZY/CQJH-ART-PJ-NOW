@@ -146,3 +146,4 @@ python main.py --enable-cors-header "*"
 - 插件 `_bridge_run_workflow` 已用 mock ComfyUI 做过单元级验证（成功、执行失败、连接失败、空工作流、用户取消、`/prompt` 返回 error、响应缺少 prompt_id、/view 下载失败、/view 返回非图片内容、无输出图片十条路径，见 `tests/plugin/test_bridge_run_workflow.py`）；`_bridge_run_gen` 的队列/取消/工作流分派路径见 `tests/plugin/test_bridge_queue.py`，但尚未在真实 AstrBot 实例上端到端跑过；它读取配置项 `comfy_url`，缺省回落到 `webui_api` 或 `http://127.0.0.1:8188`。
 - 服务端登记的工作流快照与成品图保存在 `state/client_jobs.jsonl` 与 `state/client_results/`：写入时自动只保留最近 200 条任务登记与最近 100 个成品图（按修改时间），超出部分会被清理；`/client/jobs?limit=&offset=` 可分页查询。
 - 客户端管线目前只接管文生图 / 图生图；视频、音乐仍走原服务端流程。
+- 前端目前只使用直连本地 ComfyUI 模式（`mode: client`）；`/client/gen`（经服务端 ComfyUI 执行）是桥接与插件侧已就绪的可选后端能力，前端 UI 尚未提供切换到该模式的入口（需手动 POST 到 `/client/gen`，或由插件按 `source: client_comfyui` 消费）。
