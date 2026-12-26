@@ -1378,8 +1378,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with open(path, "rb") as _cf:
                     _cdata = _cf.read()
+                _mime = "image/png"
+                if _cdata[:3] == b"\xff\xd8\xff": _mime = "image/jpeg"
+                elif _cdata[:4] == b"RIFF" and _cdata[8:12] == b"WEBP": _mime = "image/webp"
+                elif _cdata[:6] in (b"GIF87a", b"GIF89a"): _mime = "image/gif"
                 self.send_response(200)
-                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Type", _mime)
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Content-Length", str(len(_cdata)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Access-Control-Allow-Origin", "*")
@@ -1553,11 +1558,14 @@ class Handler(BaseHTTPRequestHandler):
                 raw_b64 = str(body.get("image") or "")
                 if "," in raw_b64:
                     raw_b64 = raw_b64.split(",", 1)[1]
-                data = base64.b64decode(raw_b64)
+                data = base64.b64decode(raw_b64, validate=True)
                 if not data:
                     return self._send(400, {"error": "empty_image"})
                 if len(data) > 25 * 1024 * 1024:
                     return self._send(413, {"error": "too_large"})
+                # 只接受真实图片的魔数（PNG / JPEG / WebP / GIF），避免把任意二进制存成 .png 供下载
+                if not (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff" or (data[:4] == b"RIFF" and data[8:12] == b"WEBP") or data[:6] in (b"GIF87a", b"GIF89a")):
+                    return self._send(400, {"error": "not_an_image"})
                 name = save_client_result(str(body.get("job_id") or ""), data)
                 try:
                     prune_client_results(100)

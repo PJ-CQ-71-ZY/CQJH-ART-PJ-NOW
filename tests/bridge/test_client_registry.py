@@ -83,6 +83,18 @@ check('GET /cangqiong serves unified build', code == 200 and b'__TOKEN__' not in
 # 10. /plan3d still works
 code, raw = call('/plan3d')
 check('GET /plan3d still serves', code == 200 and b'__TOKEN__' not in raw, str(code))
+# 10b. image validation: non-image bytes and bad base64 are rejected; JPEG gets sniffed content-type
+code, raw = call('/client/result', 'POST', {'job_id': 'bad1', 'image': base64.b64encode(b'<script>alert(1)</script>').decode()})
+check('non-image bytes rejected (not_an_image)', code == 400 and b'not_an_image' in raw, raw[:100])
+code, raw = call('/client/result', 'POST', {'job_id': 'bad2', 'image': 'data:image/png;base64,@@@notbase64@@@'})
+check('invalid base64 rejected', code == 400 and b'bad_image' in raw, raw[:100])
+jpg = b'\xff\xd8\xff\xe0' + b'\x00' * 24
+code, raw = call('/client/result', 'POST', {'job_id': 'photo', 'image': 'data:image/jpeg;base64,' + base64.b64encode(jpg).decode()})
+jf = json.loads(raw); check('JPEG upload accepted', code == 200 and jf.get('file') == 'photo.png', raw[:100])
+code, raw = call('/client/result/photo.png')
+check('JPEG served with sniffed image/jpeg + nosniff', code == 200 and raw[:3] == b'\xff\xd8\xff', {'code': code, 'len': len(raw)})
+code, raw = call('/client/result/photo.png', token='wrong')
+check('result download requires token', code == 401, str(code))
 # 11. retention: job registry keeps only the latest 200 entries; pagination works; results pruned to 100
 for i in range(215):
     bridge.append_client_job({'prompt': 'p%d' % i, 'workflow': {'1': {'class_type': 'X'}}})

@@ -94,8 +94,8 @@ python main.py --enable-cors-header "*"
 | GET | `/client/status` | `{ok, server_side_inference:false, client_jobs, latest}` |
 | GET | `/client/jobs?limit=&offset=` | 已登记的工作流快照列表，返回 `{ok,total,jobs}`；`limit` 1–200（默认 200），`offset` 从最新往前跳过条数，默认 0 |
 | POST | `/client/submit` | 登记客户端已完成的生成：`{kind,prompt,negative,workflow,width,height,steps,cfg,seed,model,comfy_url,client}`；`workflow` 必填，返回 `{ok,id,status:"client_done"}` |
-| POST | `/client/result` | 上传客户端成品图：`{job_id,image:"data:image/png;base64,..."}`，返回 `{ok,file}`；存储于 `state/client_results/` |
-| GET | `/client/result/<file>` | 下载已登记的客户端成品图 |
+| POST | `/client/result` | 上传客户端成品图：`{job_id,image:"data:image/png;base64,..."}`，返回 `{ok,file}`；仅接受 PNG/JPEG/WebP/GIF 的真实图片字节（魔数校验，否则 400 `not_an_image`），非法 base64 返回 400 `bad_image`，超过 25 MB 返回 413 `too_large`；存储于 `state/client_results/` |
+| GET | `/client/result/<file>` | 下载已登记的客户端成品图（需鉴权；按魔数返回 `image/png|jpeg|webp|gif` 并带 `X-Content-Type-Options: nosniff`） |
 | POST | `/client/gen` | （可选执行模式）把客户端构造的工作流入队，交给插件转发给服务端 ComfyUI；与 `/gen` 共用鉴权、生成限流桶（每用户 60 秒 10 次 / 1 小时 120 次，本机回环豁免）与队列上限（全站最多 5 个待生成） |
 | GET | `/ui` | 响应新增 `"client_pipeline": true`，前端据此显示能力 |
 
@@ -127,13 +127,13 @@ python main.py --enable-cors-header "*"
 | `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
-| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个） | 16 |
+| `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个）、成品图片校验（拒绝非图片字节与非法 base64、按魔数嗅探 Content-Type、下载需鉴权） | 21 |
 | `tests/bridge/test_client_gen.py` | 全仓 Python 语法、`/ui` 能力标记、`/client/gen` 入队与命令内容、缺工作流拒绝、鉴权、`/client/status`、`/client/gen` 与 `/gen` 共用生成限流桶（本机回环豁免）、队列上限（满 5 个返回 429 `queue_full`、完成后恢复） | 14 |
 | `tests/plugin/test_bridge_run_workflow.py` | 插件工作流执行：提交、轮询、取图落盘、回执；ComfyUI 执行失败、连接失败、空工作流、用户取消、状态清理 | 12 |
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误 | 10 |
 
-合计 9 个测试项 / 119 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 9 个测试项 / 124 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 
