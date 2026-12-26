@@ -46,7 +46,7 @@
 9 SaveImage(filename_prefix="cangqiong_client")
 ```
 
-图生图时先调用本地 ComfyUI 的 `POST /upload/image`（multipart 字段 `image`，`overwrite=true`）上传参考图，再追加 `10 LoadImage` + `12 ImageScale`（lanczos，缩放到目标宽高）+ `11 VAEEncode`，并让 `KSampler.latent_image` 指向 `["11",0]`、`denoise` 取界面滑条值（0.05–1.0）。参考图由浏览器端压缩后的 data URL 解码上传，文件名形如 `cangqiong_ref_<时间戳>.png`。
+图生图时先调用本地 ComfyUI 的 `POST /upload/image`（上传期间进度条显示「上传参考图到本地 ComfyUI…」；上传失败会在日志与进度条提示错误并恢复生成按钮，不会提交工作流或登记快照）（multipart 字段 `image`，`overwrite=true`）上传参考图，再追加 `10 LoadImage` + `12 ImageScale`（lanczos，缩放到目标宽高）+ `11 VAEEncode`，并让 `KSampler.latent_image` 指向 `["11",0]`、`denoise` 取界面滑条值（0.05–1.0）。参考图由浏览器端压缩后的 data URL 解码上传，文件名形如 `cangqiong_ref_<时间戳>.png`。
 
 界面「宽 × 高」输入框的值优先用于工作流的 `EmptyLatentImage` 与 `ImageScale`（步数、CFG、采样器、Checkpoint 使用本地管线配置）；成品除在预览区显示外，还会以本地 data URL 形式追加到下方画廊缩略图（带 `data-client-src` 标记，点击可切回预览）。
 
@@ -124,7 +124,7 @@ python main.py --enable-cors-header "*"
 | 测试 | 覆盖 | 断言数 |
 |---|---|---|
 | `tests/web/test_client_pipeline.js` | 管线设置分区、配置仅存 localStorage、连接测试、模型列表、`/prompt` 提交、工作流节点、界面宽高生效、本地画廊缩略图、服务端 /gen 未被调用、工作流快照登记、成品回传登记、预览显示、日志、应急停堆中断本地 ComfyUI、纯本地模式（不上传成品/不登记快照）、顶栏「本地 ComfyUI」模式徽标显隐、自定义工作流模板（占位符类型化替换、非法模板回退）、设置界面模板输入框（非法 JSON 拒绝、合法保存、清空回退）、排队进度（`/queue` 显示前面排队人数与执行中）、设置页服务端能力提示（读取 `/ui.client_pipeline`）、校验错误与连接失败提示、超时错误路径 | 32 |
-| `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览 | 5 |
+| `tests/web/test_client_pipeline_i2i.js` | 参考图载入、multipart 上传到 `/upload/image`、图生图工作流（LoadImage+ImageScale+VAEEncode+denoise）、快照登记、预览；上传失败路径（错误提示、按钮恢复、不发 `/prompt`、不登记快照） | 7 |
 | `tests/web/test_ui_regression.js` | 主标签与 7 个管理页切换、管理下拉菜单、无内联事件、恶意用户名按文本渲染、动作注册表、主题切换、移动端无横向溢出 | 18 |
 | `tests/web/test_behavior.js` | 后端探测不粘滞（两方向）、无第三方 IP 请求、cqAlert 走 toast、键盘方向键切标签、reduced-motion、零 `!important`、令牌从 URL 片段读取 | 11 |
 | `tests/bridge/test_client_registry.py` | `/client/status`、`/client/submit`、`/client/result`（上传/下载/空图拒绝/目录穿越拦截）、`/client/jobs`（含 limit/offset/total 分页）、鉴权、`/cangqiong` 统一构建、`/plan3d`、登记保留上限（任务 200 条 / 成品 100 个）、成品图片校验（拒绝非图片字节与非法 base64、按魔数嗅探 Content-Type、下载需鉴权） | 21 |
@@ -133,7 +133,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、无页面错误 | 10 |
 
-合计 9 个测试项 / 124 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 9 个测试项 / 126 条断言，当前全部通过（`python tests/run_all.py`）。
 
 ## 8. 已知限制 / 后续
 

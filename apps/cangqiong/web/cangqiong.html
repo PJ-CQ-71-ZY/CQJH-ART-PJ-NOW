@@ -6497,6 +6497,7 @@ function modelWorkflowFile(id, file){
       var refName = null;
       if (opts.i2iImage) {
         logSafe('客户端管线：上传参考图到本地 ComfyUI…', 'ok');
+        try { if (typeof setLiveProgress === 'function') setLiveProgress('⏳ 上传参考图到本地 ComfyUI…', false); } catch (e) {}
         refName = await uploadReference(opts.i2iImage);
       }
       // 宽高优先取界面上的「宽 × 高」输入框，缺省回落到本地管线配置；步数/CFG 使用本地管线配置

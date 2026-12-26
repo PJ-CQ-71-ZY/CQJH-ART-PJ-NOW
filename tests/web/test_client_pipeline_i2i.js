@@ -26,8 +26,8 @@ function finish(out, errors) {
     if (u.startsWith('http://127.0.0.1:8188')) {
       const p = new URL(u).pathname;
       if (p === '/system_stats') return route.fulfill({ status: 200, contentType: 'application/json', body: '{"system":{"comfyui_version":"0.3.test"}}' });
-      if (p === '/upload/image') { uploadName = 'cangqiong_ref_123.png'; uploadedContentType = req.headers()['content-type'] || ''; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: uploadName, subfolder: '', type: 'input' }) }); }
-      if (p === '/prompt') { posted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p2' }) }); }
+      if (p === '/upload/image') { if (global.__failUpload) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'disk full' }) }); uploadName = 'cangqiong_ref_123.png'; uploadedContentType = req.headers()['content-type'] || ''; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: uploadName, subfolder: '', type: 'input' }) }); }
+      if (p === '/prompt') { global.__promptCount = (global.__promptCount || 0) + 1; posted = JSON.parse(req.postData()); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ prompt_id: 'p2' }) }); }
       if (p === '/history/p2') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ p2: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'i2i_out.png', subfolder: '', type: 'output' }] } } } }) });
       if (p === '/view') return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') });
       return route.fulfill({ status: 404, body: 'no' });
@@ -63,6 +63,16 @@ function finish(out, errors) {
   check('i2i workflow snapshot registered on server', !!submitted && submitted.workflow && submitted.workflow['10'] && submitted.workflow['10'].class_type === 'LoadImage', submitted && Object.keys(submitted.workflow || {}));
   const stage = await page.evaluate(() => ({ img: !!document.querySelector('#stage img'), meta: document.getElementById('meta').textContent }));
   check('i2i result shown in preview', stage.img, stage);
+  // ---- failure path: /upload/image returns 500 -> no /prompt, no server snapshot, error surfaced, button restored ----
+  global.__failUpload = true; global.__promptCount = 0; submitted = null;
+  await page.evaluate(() => { window.__failProg = []; if (window.__failTimer) clearInterval(window.__failTimer); window.__failTimer = setInterval(() => { const el = document.getElementById('liveProgress'); if (el && el.textContent) window.__failProg.push(el.textContent); }, 100); });
+  await page.click('#genBtn');
+  await page.waitForTimeout(2500);
+  global.__failUpload = false;
+  await page.evaluate(() => clearInterval(window.__failTimer));
+  const failState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: (window.__failProg || []).join(' | '), disabled: document.getElementById('genBtn').disabled }));
+  check('upload failure: error surfaced, button restored', /客户端 ComfyUI 生成失败/.test(failState.logs) && /disk full/.test(failState.logs) && /失败/.test(failState.progress) && failState.disabled === false, { progress: failState.progress.slice(0, 80), disabled: failState.disabled });
+  check('upload failure: no workflow posted and no server snapshot', global.__promptCount === 0 && submitted === null, { prompts: global.__promptCount, submitted: submitted !== null });
   await browser.close();
   finish(out, errors);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
