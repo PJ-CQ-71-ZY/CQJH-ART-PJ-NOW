@@ -1,0 +1,21 @@
+# Python 字节码 / 缓存
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 测试与工具临时产物
+tests/.tmp/
+_work/
+*.tmp
+
+# 本地运行状态（运行时数据默认在 D:\LongJiang，不在仓库内；这里只防误提交）
+state/
+bot_images/
+*.log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
