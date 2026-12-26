@@ -429,6 +429,26 @@ function finish(out, errors) {
   await page.waitForTimeout(12500);
   const timeoutState = await page.evaluate(() => ({ logs: (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''), progress: document.getElementById('liveProgress').textContent, btnDisabled: document.getElementById('genBtn').disabled }));
   check('timeout path reports configured timeout and re-enables button', /超时/.test(timeoutState.logs) && /超时/.test(timeoutState.progress) && timeoutState.btnDisabled === false, { took: Math.round((Date.now() - t0) / 1000), progress: timeoutState.progress, btnDisabled: timeoutState.btnDisabled });
+  // ---- reload persistence (placed last: reload resets page state): client mode + server exec + model/steps/cfg/timeout survive a full reload ----
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(600);
+  await page.selectOption('#pipeMode', 'client');
+  await page.selectOption('#pipeExec', 'server');
+  await page.fill('#pipeModel', 'persist-model.safetensors');
+  await page.fill('#pipeSteps', '33');
+  await page.fill('#pipeCfg', '4.5');
+  await page.fill('#pipeTimeout', '222');
+  await page.evaluate(() => { document.getElementById('pipeSave').click(); });
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(1500);
+  await page.click('#startBtn');
+  await page.waitForTimeout(2400);
+  await page.evaluate(() => { try { switchTab('settings'); } catch (e) {} });
+  await page.waitForTimeout(800);
+  const persist = await page.evaluate(() => ({ mode: (document.getElementById('pipeMode') || {}).value, exec: (document.getElementById('pipeExec') || {}).value, model: (document.getElementById('pipeModel') || {}).value, steps: (document.getElementById('pipeSteps') || {}).value, cfg: (document.getElementById('pipeCfg') || {}).value, timeout: (document.getElementById('pipeTimeout') || {}).value, badge: document.getElementById('pipeBadge') ? document.getElementById('pipeBadge').textContent : 'missing' }));
+  check('after reload: client mode, server exec place and model/steps/cfg/timeout restored from localStorage', persist.mode === 'client' && persist.exec === 'server' && persist.model === 'persist-model.safetensors' && persist.steps === '33' && persist.cfg === '4.5' && persist.timeout === '222', persist);
+  check('after reload: topbar badge shows 服务端 ComfyUI for server execution place', persist.badge === '服务端 ComfyUI', persist.badge);
   await browser.close();
   finish(out, errors);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
