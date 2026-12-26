@@ -395,6 +395,17 @@ function finish(out, errors) {
   await page.waitForTimeout(300);
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(400);
+  // ---- custom template + i2i: __IMAGE__ and __DENOISE__ placeholders filled from i2i filename and denoise ----
+  const tplI2i = await page.evaluate(() => {
+    const P = window.CQClientPipeline; const savedRaw = localStorage.getItem(P.LS_KEY);
+    try {
+      const tpl = { '10': { class_type: 'LoadImage', inputs: { image: '__IMAGE__' } }, '3': { class_type: 'KSampler', inputs: { denoise: '__DENOISE__', seed: '__SEED__' } } };
+      P.save({ workflowTemplate: JSON.stringify(tpl) });
+      const out = P.buildWorkflow('p', '', { model: 'm', seed: 1, denoise: 0.42, i2iImage: true, i2iFileName: 'cangqiong_ref_99.png' });
+      return { load: out.workflow['10'].inputs.image, denoise: out.workflow['3'].inputs.denoise, template: out.template };
+    } finally { P.save({ workflowTemplate: savedRaw || '' }); }
+  });
+  check('template __IMAGE__ / __DENOISE__ filled for i2i (string + number)', tplI2i.template === true && tplI2i.load === 'cangqiong_ref_99.png' && tplI2i.denoise === 0.42, tplI2i);
   // ---- custom workflow template: placeholders replaced with typed values (number stays number) ----
   const tplCheck = await page.evaluate(() => {
     const P = window.CQClientPipeline;
