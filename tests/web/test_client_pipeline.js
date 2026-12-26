@@ -106,6 +106,14 @@ function finish(out, errors) {
   const stopLogs = await page.evaluate(() => (Array.isArray(S.logs) ? S.logs.map(l => l.text).join(' | ') : ''));
   check('emergency stop in client mode interrupts local ComfyUI (not server)', global.__interrupted >= 1 && global.__queueCleared && global.__queueCleared.clear === true && serverStopCalled === false, { interrupted: global.__interrupted, queue: global.__queueCleared, serverStopCalled });
   check('emergency stop logs local interrupt', /本地 ComfyUI 发送中断/.test(stopLogs), stopLogs.slice(-80));
+  // ---- mode badge in topbar reflects client pipeline state ----
+  const badge1 = await page.evaluate(() => { const b = document.getElementById('pipeBadge'); return b ? { display: b.style.display, text: b.textContent } : null; });
+  check('topbar shows local ComfyUI badge in client mode', badge1 && badge1.display !== 'none' && badge1.text === '本地 ComfyUI', badge1);
+  await page.click('.tabs .tab[data-tab="settings"]'); await page.waitForTimeout(500);
+  await page.selectOption('#pipeMode', 'server'); await page.click('#pipeSave'); await page.waitForTimeout(300);
+  const badge2 = await page.evaluate(() => { const b = document.getElementById('pipeBadge'); return b ? b.style.display : 'missing'; });
+  check('badge hides when pipeline is server', badge2 === 'none', badge2);
+  await page.selectOption('#pipeMode', 'client'); await page.click('#pipeSave'); await page.waitForTimeout(300);
   // ---- pure-local mode (uploadResult=false): no /client/result and no /client/submit ----
   await page.evaluate(() => { try { switchTab('t2i'); } catch (e) {} });
   await page.waitForTimeout(500);

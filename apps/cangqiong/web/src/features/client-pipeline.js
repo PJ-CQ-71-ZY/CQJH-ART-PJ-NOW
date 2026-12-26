@@ -147,7 +147,24 @@
       var r = await comfyFetch('/history/' + encodeURIComponent(promptId), null, 8000);
       var j = await r.json();
       var entry = j && j[promptId];
-      if (!entry) { if (onProgress) onProgress('等待 ComfyUI 完成…'); continue; }
+      if (!entry) {
+        if (onProgress) {
+          if (i % 2 === 1) {
+            try {
+              var qr = await comfyFetch('/queue', null, 5000);
+              var qj = await qr.json();
+              var running = (qj.queue_running || []).some(function (item) { return item[1] === promptId; });
+              var pending = qj.queue_pending || [];
+              var pos = -1;
+              for (var pi = 0; pi < pending.length; pi++) { if (pending[pi][1] === promptId) { pos = pi; break; } }
+              if (running) onProgress('本地 ComfyUI 执行中…');
+              else if (pos >= 0) onProgress('本地 ComfyUI 排队中（前面还有 ' + pos + ' 个任务）…');
+              else onProgress('等待 ComfyUI 完成…');
+            } catch (e) { onProgress('等待 ComfyUI 完成…'); }
+          } else onProgress('等待 ComfyUI 完成…');
+        }
+        continue;
+      }
       if (entry.status && entry.status.status_str === 'error') throw new Error('ComfyUI 执行失败');
       var outputs = entry.outputs || {};
       for (var k in outputs) {
@@ -280,6 +297,7 @@
       '<div class="hint" style="color:var(--sub);font-size:var(--fs-xs);margin-bottom:12px">管线配置只保存在本机浏览器（localStorage），不上传账号；服务端只登记工作流快照与成品图。</div>'
     ].join('');
     pane.appendChild(sec);
+    try { ensureModeBadge(); } catch (e) {}
     document.getElementById('pipeMode').value = cfg.mode;
     document.getElementById('pipeComfyUrl').value = cfg.comfyUrl;
     document.getElementById('pipeModel').value = cfg.model;
@@ -291,6 +309,7 @@
     document.getElementById('pipeSave').addEventListener('click', function () {
       save({ mode: document.getElementById('pipeMode').value, comfyUrl: document.getElementById('pipeComfyUrl').value.trim() || DEFAULTS.comfyUrl, model: document.getElementById('pipeModel').value.trim(), sampler: document.getElementById('pipeSampler').value.trim() || 'euler', steps: Number(document.getElementById('pipeSteps').value) || 20, cfg: Number(document.getElementById('pipeCfg').value) || 7, uploadResult: !!document.getElementById('pipeUpload').checked, timeoutSec: Math.max(10, Number(document.getElementById('pipeTimeout').value) || 300) });
       document.getElementById('pipeStatus').textContent = '已保存到本机';
+      try { ensureModeBadge(); } catch (e) {}
       toastSafe('生图管线配置已保存到本机', 'ok');
     });
     document.getElementById('pipeTest').addEventListener('click', async function () {
@@ -306,6 +325,26 @@
       st.textContent = '发现 ' + arr.length + ' 个模型，已填入第一个：' + arr[0];
     });
   }
+  // ---- 顶栏管线徽标：客户端 ComfyUI 模式时显示「本地 ComfyUI」，让用户一眼知道生成不经过服务端 ----
+  function ensureModeBadge() {
+    var bar = document.querySelector('.topbar');
+    if (!bar) return;
+    var b = document.getElementById('pipeBadge');
+    if (!b) {
+      b = document.createElement('span');
+      b.id = 'pipeBadge';
+      b.className = 'badge pipe-badge';
+      b.title = '当前生图管线：本地 ComfyUI（点击进入设置）';
+      b.textContent = '本地 ComfyUI';
+      b.style.display = 'none';
+      b.addEventListener('click', function () { try { switchTab('settings'); } catch (e) {} });
+      var ver = document.getElementById('appVer');
+      if (ver && ver.parentNode) ver.parentNode.insertBefore(b, ver); else bar.appendChild(b);
+    }
+    b.style.display = enabled() ? '' : 'none';
+  }
+  window.addEventListener('storage', function () { try { ensureModeBadge(); } catch (e) {} });
+  ensureModeBadge();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureSettingsUI); else ensureSettingsUI();
 
   window.CQClientPipeline = { load: load, save: save, enabled: enabled, generate: generate, interrupt: interrupt, buildWorkflow: buildWorkflow, uploadReference: uploadReference, pingComfy: pingComfy, listCheckpoints: listCheckpoints, DEFAULTS: DEFAULTS, LS_KEY: LS };
