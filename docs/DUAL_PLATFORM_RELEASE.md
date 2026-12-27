@@ -85,4 +85,4 @@ powershell -ExecutionPolicy Bypass -File .\build-apk.ps1 -Toolchain G:\Downloads
 3. **Windows 安装包为自签名/未签名**：Inno Setup 产物未做 Authenticode 签名，SmartScreen 可能提示未知发布者。
 4. **本地 ComfyUI**：Android 端「直连本地 ComfyUI」只在手机能访问到该地址时有效（例如局域网 `http://192.168.x.x:8188` 且 ComfyUI 开启 CORS）；默认 `127.0.0.1:8188` 在手机上指向手机自身。服务端执行模式（`/client/gen`）不受此限。
 5. **真实环境**：本机无真实 ComfyUI / AstrBot / Android 设备，230→240 条回归全部在 mock 与无头浏览器环境；桌面端启动只验证到窗口加载与日志，未做人工点击全流程。
-6. **远端仓库**：本地 `main` 已推送到 `https://github.com/PJ-CQ-71-ZY/CQJH-ART-PJ-NOW`（`b044d88`），本次双端适配改动待提交推送；远端原 V5.0.9 历史备份在分支 `backup/v5.0.9-main`，原 Releases（V5.0.8/V5.0.9）未改动。
+6. **远端仓库**：`main` 与 `feature/client-comfyui-pipeline` 均已推送到 `https://github.com/PJ-CQ-71-ZY/CQJH-ART-PJ-NOW`（最新提交 `96de609`，含本次双端适配）；远端原 V5.0.9 历史备份在分支 `backup/v5.0.9-main`，原 Releases（V5.0.8/V5.0.9）保留不动。本次发布见 `V6.3.20` Release（资产：Windows 安装包 exe、Windows 一键包 zip、Android APK、SHA256SUMS.txt）。
