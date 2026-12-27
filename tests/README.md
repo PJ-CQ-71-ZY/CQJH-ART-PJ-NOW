@@ -15,7 +15,7 @@ python tests/run_all.py --only build # 只校验构建产物是否最新
 
 退出码：0 = 全部通过（允许 SKIP），1 = 有 FAIL。
 
-当前规模：**11 个测试项 / 230 条断言**（构建校验 1、浏览器 108、桥接 50、插件 43、真实桥接 e2e 24 条浏览器侧 + 4 条服务端侧）。各测试的断言明细见 `docs/CLIENT_COMFYUI_PIPELINE.md` 的验证矩阵。
+当前规模：**12 个测试项 / 240 条断言**（构建校验 1、浏览器 118、桥接 50、插件 43、真实桥接 e2e 24 条浏览器侧 + 4 条服务端侧）。各测试的断言明细见 `docs/CLIENT_COMFYUI_PIPELINE.md` 的验证矩阵。
 
 ## 依赖
 
@@ -49,7 +49,8 @@ tests/
 │   ├── test_ui_regression.js      UI 回归：标签/管理菜单/无内联事件/主题/移动端
 │   ├── test_behavior.js           行为：后端探测、隐私、提示统一、键盘、reduced-motion、令牌片段
 │   ├── test_client_pipeline.js    客户端 ComfyUI 管线（文生图）
-│   └── test_client_pipeline_i2i.js 客户端 ComfyUI 管线（图生图参考图上传）
+│   ├── test_client_pipeline_i2i.js 客户端 ComfyUI 管线（图生图参考图上传）
+│   └── test_dual_platform.js      双端适配：Android asset 来源回退/自定义后端、本地成品保存、返回键、390px 窄屏设置
 ├── e2e/
 │   ├── test_served_page.py       真实桥接进程托管 /cangqiong → 无头浏览器加载 → 经页面 api() 调用 /client/status、/client/submit、/client/jobs、pingComfy
 │   └── served_page_check.js      上述 e2e 的浏览器侧脚本（由 Python 以环境变量 E2E_BASE/E2E_TOKEN 驱动）

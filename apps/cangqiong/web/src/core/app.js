@@ -11,7 +11,17 @@ window.addEventListener('unhandledrejection', function(ev){
 // ---------- 后端：本机优先，否则远端 ----------
 const LOCAL_BASE  = "http://127.0.0.1:1211";
 // 网页端通过任意已绑定的子域名访问时，API 跟随当前站点；桌面端 file:// 仍回退到原主站。
-const REMOTE_BASE = (location.protocol === "http:" || location.protocol === "https:") ? location.origin : "https://longjiang.cqjh-art-lj.top";
+// Android 端：页面由 WebView 以 https://appassets.androidplatform.net 加载（origin 是 asset 域而不是后端），
+// 此时同样回退到内置远端；若用户在「设置 → 服务器」保存了自定义后端，Android 桥会提前写入 window.__CQ_REMOTE_BASE__。
+function resolveRemoteBase(){
+  try{
+    if (window.__CQ_REMOTE_BASE__) return String(window.__CQ_REMOTE_BASE__).replace(/\/+$/, '');
+    var p = location.protocol, h = location.hostname || '';
+    if ((p === "http:" || p === "https:") && h && h !== "appassets.androidplatform.net") return location.origin;
+  }catch(e){}
+  return "https://longjiang.cqjh-art-lj.top";
+}
+const REMOTE_BASE = resolveRemoteBase();
 // 桌面端：app.py 不把令牌写入临时 HTML，而是放在 URL 片段 #token=… 中由这里读取
 // 网页端：bridge.py 仍会在服务端把占位符替换为真实令牌
 const TOKEN = (function(){
@@ -1025,6 +1035,51 @@ async function saveImage(file){
     cqAlert('保存失败：' + e.message);
   }
 }
+
+// ---------- 本地成品保存（客户端 ComfyUI 直连结果：data URL / blob URL，不经过服务端） ----------
+function _localSaveName(name){
+  var n = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+  if (!n) n = 'cangqiong_comfy_' + Date.now();
+  if (!/\.(png|jpe?g|webp|gif)$/i.test(n)) n += '.png';
+  return n.slice(-120);
+}
+async function saveLocalImage(src, name){
+  try{
+    if (!src || !(String(src).indexOf('data:') === 0 || String(src).indexOf('blob:') === 0)) throw new Error('不是本地图片数据');
+    var resp = await fetch(src);
+    if (!resp.ok) throw new Error('读取本地图片失败 HTTP ' + resp.status);
+    var blob = await resp.blob();
+    var fn = _localSaveName(name);
+    var m = /^data:image\/([a-z0-9.+-]+)/i.exec(String(src));
+    var ext = m ? ({ 'jpeg': 'jpg', 'jpg': 'jpg', 'png': 'png', 'webp': 'webp', 'gif': 'gif' }[m[1].toLowerCase()] || '') : '';
+    if (ext && !/\.(png|jpe?g|webp|gif)$/i.test(fn)) fn = fn.replace(/\.[a-z0-9]+$/i, '') + '.' + ext;
+    var b64 = await new Promise(function(res, rej){
+      try{
+        var fr = new FileReader();
+        fr.onload = function(){ var t = String(fr.result || ''); res(t.indexOf(',') >= 0 ? t.slice(t.indexOf(',') + 1) : t); };
+        fr.onerror = function(){ rej(new Error('读取本地图片失败')); };
+        fr.readAsDataURL(blob);
+      }catch(e){ rej(e); }
+    });
+    if (hasNative() && window.pywebview.api.save_chat_file){
+      var r = await window.pywebview.api.save_chat_file(fn, b64);
+      if (r && r.ok){ logLine('已保存到本机：' + r.path, 'ok'); try{ cqAlert('已保存到本机：\n' + r.path); }catch(e){} }
+      else { logLine('保存失败：' + ((r && r.error) || '未知错误'), 'err'); try{ cqAlert('保存失败：' + ((r && r.error) || '')); }catch(e){} }
+      return r;
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fn;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ try{ URL.revokeObjectURL(a.href); }catch(e){} a.remove(); }, 3000);
+    logLine('已开始下载：' + fn, 'ok');
+  }catch(e){
+    logLine('保存失败：' + (e && e.message || e), 'err');
+    try{ cqAlert('保存失败：' + (e && e.message || e)); }catch(e2){}
+  }
+}
+window.saveLocalImage = saveLocalImage;
 
 // ================= 应急停堆 / 进度查询 =================
 

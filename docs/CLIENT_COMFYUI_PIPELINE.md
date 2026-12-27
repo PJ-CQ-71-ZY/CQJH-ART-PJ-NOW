@@ -137,7 +137,7 @@ python main.py --enable-cors-header "*"
 | `tools/release/build_web.py --check` | 构建产物与源码同步 | 1 |
 | `tests/e2e/test_served_page.py` | 真实桥接进程托管 `/cangqiong`：页面 200 且注入令牌、页面在托管源启动、6 主标签 + 7 管理项、管线模块与动作注册表加载、页面 `api()` 调通 `/client/status` `/client/submit` `/client/jobs`、`pingComfy` 无本地 ComfyUI 时优雅失败、点击「开始」关闭开场遮罩、设置页分区与模板输入、真实 `/ui` 能力提示、保存客户端模式更新徽标与 localStorage、非法模板被拒、切回服务端模式隐藏徽标、成品图上传/取回字节一致且响应头加固、非图片载荷被拒、无页面错误；服务端执行模式经真实桥接 `/client/gen` 入队（缺工作流被拒）；服务端侧独立校验（`client_jobs.jsonl` 仅含浏览器提交的 1 条快照、回传 PNG 以魔数落盘、被拒的非图片未落盘、`bot_cmd.jsonl` 仅含浏览器入队的 1 条 `source: client_comfyui` 工作流命令）、真实设置页执行位置下拉（选项 local/server、保存 server 后 localStorage 与徽标变服务端、切回 local 恢复） | 28 |
 
-合计 11 个测试项 / 230 条断言，当前全部通过（`python tests/run_all.py`）。
+合计 12 个测试项 / 240 条断言，当前全部通过（`python tests/run_all.py`）。新增的双端适配用例在 `tests/web/test_dual_platform.js`（10 条）。
 
 ## 8. 已知限制 / 后续
 

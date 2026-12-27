@@ -1,12 +1,20 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os as _os
 
+_here = os.path.dirname(os.path.abspath(SPEC))
+
+# 运行时数据：web 资源 + VERSION；bridge_token.txt 不提交仓库，仅在构建机上存在时打进包（或用环境变量 CQJH_BRIDGE_TOKEN 生成临时令牌文件）
+_datas = [(_os.path.join(_here, 'web'), 'web'), (_os.path.join(_here, 'VERSION'), '.')]
+_token_src = _os.path.join(_here, 'bridge_token.txt')
+if _os.path.isfile(_token_src):
+    _datas.append((_token_src, '.'))
 
 a = Analysis(
     ['app.py'],
-    pathex=[],
+    pathex=[_here],
     binaries=[],
-    datas=[('web', 'web'), ('bridge_token.txt', '.')],
-    hiddenimports=[],
+    datas=_datas,
+    hiddenimports=['webview.platforms.edgechromium', 'webview.platforms.winforms', 'clr_loader', 'pythonnet'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -32,7 +40,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['icon.ico'],
+    icon=[_os.path.join(_here, 'icon.ico')],
 )
 coll = COLLECT(
     exe,

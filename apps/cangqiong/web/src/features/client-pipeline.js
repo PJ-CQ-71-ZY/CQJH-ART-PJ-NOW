@@ -298,9 +298,19 @@
       try {
         var stage = document.getElementById('stage');
         if (stage) { stage.innerHTML = ''; var im = document.createElement('img'); im.alt = '本地 ComfyUI 成品'; im.src = dataUrl; stage.appendChild(im); }
-        var meta = document.getElementById('meta'); if (meta) meta.textContent = img.filename + ' · 本地 ComfyUI';
+        var meta = document.getElementById('meta');
+        if (meta) {
+          meta.textContent = '';
+          var _mn = document.createElement('span'); _mn.textContent = img.filename + ' · 本地 ComfyUI'; meta.appendChild(_mn);
+          // 本地成品保存：直连本地 ComfyUI 的成品只存在于页面 data URL 中（未回传服务端登记时服务端没有 /image/<file>）
+          var _sb = document.createElement('button'); _sb.type = 'button'; _sb.className = 'btn ghost client-save-btn';
+          _sb.textContent = '保存到本机'; _sb.title = '把本地 ComfyUI 成品保存到本机（不经过服务端）';
+          _sb.style.cssText = 'margin-left:10px;padding:2px 10px;font-size:12px';
+          _sb.onclick = function () { if (typeof window.saveLocalImage === 'function') window.saveLocalImage(dataUrl, img.filename); };
+          meta.appendChild(_sb);
+        }
         var gal = document.getElementById('gallery');
-        if (gal && !gal.querySelector('img[data-client-src="' + img.filename + '"]')) { var th = document.createElement('img'); th.src = dataUrl; th.alt = img.filename; th.title = img.filename + ' · 本地 ComfyUI'; th.dataset.clientSrc = img.filename; th.onclick = function(){ stage.innerHTML = ''; var im2 = document.createElement('img'); im2.alt = '本地 ComfyUI 成品'; im2.src = dataUrl; stage.appendChild(im2); }; gal.prepend(th); }
+        if (gal && !gal.querySelector('img[data-client-src="' + img.filename + '"]')) { var th = document.createElement('img'); th.src = dataUrl; th.alt = img.filename; th.title = img.filename + ' · 本地 ComfyUI'; th.dataset.clientSrc = img.filename; th.onclick = function(){ stage.innerHTML = ''; var im2 = document.createElement('img'); im2.alt = '本地 ComfyUI 成品'; im2.src = dataUrl; stage.appendChild(im2); try { ensureLocalSaveBtn(); } catch (e) {} }; gal.prepend(th); }
       } catch (e) {}
       // 成品回传服务端登记（服务端只保存，不推理）
       var uploaded = null;
@@ -401,6 +411,27 @@
       st.textContent = '发现 ' + arr.length + ' 个模型，已填入第一个：' + arr[0];
     });
   }
+  // ---- 本地成品保存按钮：若预览区当前展示的是客户端成品（data URL）且没有保存按钮，则补一个（例如从图库缩略图重新点开时） ----
+  function ensureLocalSaveBtn() {
+    var stage = document.getElementById('stage');
+    var meta = document.getElementById('meta');
+    if (!stage || !meta) return;
+    var im = stage.querySelector('img');
+    if (!im) return;
+    var src = String(im.getAttribute('src') || '');
+    if (src.indexOf('data:') !== 0 && src.indexOf('blob:') !== 0) return;
+    if (meta.querySelector('.client-save-btn')) return;
+    var name = 'cangqiong_comfy_' + Date.now() + '.png';
+    var th = document.querySelector('#gallery img[data-client-src]');
+    if (th && th.dataset.clientSrc) name = String(th.dataset.clientSrc);
+    var sb = document.createElement('button');
+    sb.type = 'button'; sb.className = 'btn ghost client-save-btn';
+    sb.textContent = '保存到本机'; sb.title = '把本地 ComfyUI 成品保存到本机（不经过服务端）';
+    sb.style.cssText = 'margin-left:10px;padding:2px 10px;font-size:12px';
+    sb.onclick = function () { if (typeof window.saveLocalImage === 'function') window.saveLocalImage(src, name); };
+    meta.appendChild(sb);
+  }
+
   // ---- 顶栏管线徽标：客户端 ComfyUI 模式时显示「本地 ComfyUI」，让用户一眼知道生成不经过服务端 ----
   function ensureModeBadge() {
     var bar = document.querySelector('.topbar');

@@ -19,3 +19,30 @@ bot_images/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# 打包 / 构建产物（不入库，发布时作为 Release 资产上传）
+dist/
+build/
+release/
+*.spec.bak
+*.exe
+*.dll
+*.pyd
+*.pyz
+*.apk
+*.aab
+*.msi
+*.pdb
+
+# Android 构建缓存
+apps/cangqiong-android/.gradle/
+apps/cangqiong-android/.kotlin/
+apps/cangqiong-android/app/build/
+apps/cangqiong-android/local.properties
+
+# 密钥 / 令牌（绝不入库）
+bridge_token.txt
+bridge_token.local.txt
+*.pem
+*.key
+

@@ -1,0 +1,145 @@
+/* ===========================================================
+   苍穹小站 · 绘忆 — Android 手机端适配样式（由安卓外壳注入）
+   目标：不改动原桌面布局逻辑，只修正窄屏下的换行 / 高度 / 触控
+   =========================================================== */
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 防止长按选中文本影响滑动 */
+.tab, .btn, .chipbtn, .rail-btn, .chat-contact { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+input, textarea, select { -webkit-user-select: text; user-select: text; }
+
+/* ---------- 顶栏：一行放不下 10 个页签时改为两行 ---------- */
+@media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+  .topbar .brand { font-size: 16px; flex: 1 1 auto; min-width: 0; }
+  .topbar .tabs {
+    order: 5;
+    width: 100%;
+    margin-left: 0 !important;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 3px;
+    scrollbar-width: none;
+  }
+  .topbar .tabs::-webkit-scrollbar { display: none; height: 0; }
+  .topbar .tab { flex: 0 0 auto; padding: 7px 11px; font-size: 13px; white-space: nowrap; }
+  .topbar .spacer { flex: 0 0 0; }
+  .topbar .userchip { font-size: 11px; margin-right: 4px; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .hint { font-size: 11px; margin-left: 4px !important; }
+
+  /* ---------- 创作页：左侧滑轨在窄屏下没有高度，补一个固定高度 ---------- */
+  .layout { padding: 10px !important; gap: 10px; }
+  .rail { min-height: 330px; }
+  .rail-scroll { max-height: 240px; }
+  .rail-panel { padding: 8px; }
+  .rail-btn { height: 50px; }
+
+  /* ---------- 内容页高度：改为随内容增长，交给页面整体滚动 ---------- */
+  .page, .media-page { height: auto !important; min-height: calc(100vh - 150px); overflow: visible !important; padding: 10px !important; }
+  .settings { margin: 10px; }
+
+  /* ---------- 表单 / 按钮更易点 ---------- */
+  .btn { padding: 11px 14px; }
+  .controls { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; padding: 10px; }
+  .auth-card { width: auto !important; margin: 0 18px; max-height: calc(100vh - 60px); }
+  .iplimit-box { width: auto !important; max-width: 94vw !important; }
+  #imgMask .iplimit-box { width: 94vw !important; }
+
+  /* ---------- 表格横向滚动而不是撑破屏幕 ---------- */
+  .panel:has(> .tbl) { overflow-x: auto; }
+  .tbl { min-width: 520px; }
+  .tbl .act { flex-wrap: wrap; }
+
+  /* ---------- 广场 / 审批 / 流量 ---------- */
+  .plaza-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+  .plaza-cover { height: 130px; }
+  .plaza-up-grid { grid-template-columns: 1fr; }
+  .plaza-up-preview { height: 210px; }
+  .traffic-head { display: none; }
+  .traffic-row { grid-template-columns: 1fr 1fr !important; row-gap: 6px; }
+  .traffic-row > * { min-width: 0; }
+
+  /* ---------- 聊天 ---------- */
+  .chat-page { height: auto !important; min-height: 420px; }
+  .chat-side { max-height: 150px; }
+  .chat-main2 { height: 68vh; margin-top: 10px; }
+  .chat-panel { height: 68vh; min-height: 380px; }
+
+  /* ---------- 预览区 ---------- */
+  .stage { min-height: 200px; padding: 10px; }
+  .stage img { max-height: 52vh; }
+  .media-stage { min-height: 200px; }
+  .media-grid { gap: 10px; }
+
+  /* ---------- 设置页 ---------- */
+  .settings .row { flex-wrap: wrap; }
+  .settings .row label { width: 74px; }
+  .settings .row.appearance-actions #resetAlpha { flex: 1 1 100%; }
+  .fontpick-bar { height: 130px; }
+  .author { flex-wrap: wrap; }
+}
+
+/* 超窄屏（如 360dp）再收一档 */
+@media (max-width: 400px) {
+  .topbar .brand { font-size: 15px; }
+  .tab { padding: 6px 9px; font-size: 12.5px; }
+  .plaza-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .controls { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .btn { font-size: 13px; }
+}
+
+/* 输入框 16px 减少聚焦时的缩放/跳动（部分内核行为） */
+input[type=text], input[type=password], input[type=number], textarea, select { font-size: 15px; }
+
+/* ===========================================================
+   V6.3.20 新增（由 6.3.20 前端适配补充）
+   - 顶栏新增「管线徽标」（本地 ComfyUI / 服务端 ComfyUI）
+   - 设置页新增「生图管线」分区（下拉框 / 文本输入 / 数字输入 / 多行工作流模板）
+   - 预览区 meta 新增「保存到本机」按钮
+   =========================================================== */
+
+/* 管线徽标：不要被窄屏 flex 压扁或换行；点击进入设置 */
+.pipe-badge { cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 900px) {
+  .topbar > .pipe-badge { font-size: 11px; padding: 1px 7px; margin-left: 0; }
+}
+
+/* 设置页：所有下拉框 / 输入框 / 文本域在窄屏下不超过容器宽度，并保持可点高度 */
+.settings select, .settings input[type=text], .settings input[type=number], .settings textarea {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.settings select { min-height: 36px; }
+.settings textarea { min-height: 72px; line-height: 1.5; }
+@media (max-width: 900px) {
+  /* 设置行内控件：允许收缩，长地址不撑破面板 */
+  .settings .row > * { min-width: 0; }
+  .settings .row > input[type=text], .settings .row > input[type=number], .settings .row > select { flex: 1 1 140px; width: auto; }
+  .settings .row > textarea { flex: 1 1 100%; width: 100%; }
+  .settings .row > label[for="pipeTemplate"] { width: 100%; }
+  /* 管线保存 / 测试按钮组换行排列，方便点按 */
+  #clientPipeSection .row.appearance-actions { row-gap: 8px; }
+  #clientPipeSection .row.appearance-actions .btn { min-height: 40px; padding: 9px 14px; }
+  #pipeStatus { flex: 1 1 100%; display: block; min-height: 18px; }
+  /* 预览区 meta 上的「保存到本机」按钮不要溢出 */
+  .preview-head { flex-wrap: wrap; row-gap: 4px; }
+  .preview-head #meta { display: inline-flex; flex-wrap: wrap; align-items: center; row-gap: 4px; max-width: 100%; }
+  .preview-head #meta .client-save-btn { min-height: 34px; padding: 6px 12px !important; }
+}
+@media (max-width: 400px) {
+  .settings select, .settings input[type=text], .settings input[type=number] { font-size: 16px; }
+  .settings textarea { font-size: 13px; }
+}

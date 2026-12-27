@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_bg">#0B1014</color>
+    <color name="app_panel">#12181E</color>
+    <color name="app_line">#26323D</color>
+    <color name="app_accent">#3FD0C9</color>
+</resources>
